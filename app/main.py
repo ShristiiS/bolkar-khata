@@ -1,12 +1,29 @@
 import os
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.db import get_conn, init_db, seed_if_empty
+from app.calc import (
+    customer_balances,
+    customer_detail,
+    expenses_for_date,
+    expenses_list,
+    expenses_today,
+    low_stock,
+    munafa_today,
+    purchases_list,
+    sales_for_date,
+    sales_list,
+    sales_today,
+    stock_list,
+    supplier_detail,
+    supplier_dues,
+)
+from app.db import get_conn, init_db, now_ist, seed_if_empty
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR.parent / "data"
@@ -61,3 +78,110 @@ def tables():
         return counts
     finally:
         conn.close()
+
+
+def _day(date: str | None) -> str:
+    if date is None:
+        return now_ist().strftime("%Y-%m-%d")
+    try:
+        parsed = datetime.strptime(date, "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(status_code=422, detail="date must be YYYY-MM-DD")
+    return parsed.strftime("%Y-%m-%d")
+
+
+def _query(fn):
+    conn = get_conn()
+    try:
+        return fn(conn)
+    finally:
+        conn.close()
+
+
+@app.get("/api/summary")
+def summary():
+    def read(conn):
+        balances = customer_balances(conn)
+        dues = supplier_dues(conn)
+        return {
+            "date": now_ist().strftime("%Y-%m-%d"),
+            "sales": sales_today(conn),
+            "expenses": expenses_today(conn),
+            "munafa": munafa_today(conn),
+            "udhaar_total": balances["total"],
+            "supplier_dues_total": dues["total"],
+            "low_stock": low_stock(conn),
+        }
+
+    return _query(read)
+
+
+@app.get("/api/stock")
+def stock():
+    return _query(stock_list)
+
+
+@app.get("/api/sales")
+def sales(date: str | None = None):
+    day = _day(date)
+
+    def read(conn):
+        return {
+            "date": day,
+            "sales": sales_list(conn, day),
+            "totals": sales_for_date(conn, day),
+        }
+
+    return _query(read)
+
+
+@app.get("/api/udhaar/customers")
+def udhaar_customers():
+    return _query(customer_balances)
+
+
+@app.get("/api/udhaar/customers/{customer_id}")
+def udhaar_customer(customer_id: int):
+    def read(conn):
+        detail = customer_detail(conn, customer_id)
+        if detail is None:
+            raise HTTPException(status_code=404, detail="Customer not found")
+        return detail
+
+    return _query(read)
+
+
+@app.get("/api/purchases")
+def purchases(date: str | None = None):
+    day = _day(date)
+    return _query(lambda conn: {"date": day, "purchases": purchases_list(conn, day)})
+
+
+@app.get("/api/suppliers")
+def suppliers():
+    return _query(supplier_dues)
+
+
+@app.get("/api/suppliers/{supplier_id}")
+def supplier(supplier_id: int):
+    def read(conn):
+        detail = supplier_detail(conn, supplier_id)
+        if detail is None:
+            raise HTTPException(status_code=404, detail="Supplier not found")
+        return detail
+
+    return _query(read)
+
+
+@app.get("/api/expenses")
+def expenses(date: str | None = None):
+    day = _day(date)
+
+    def read(conn):
+        return {
+            "date": day,
+            "expenses": expenses_list(conn, day),
+            "total": expenses_for_date(conn, day),
+        }
+
+    return _query(read)
