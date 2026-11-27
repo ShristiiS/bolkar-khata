@@ -26,6 +26,7 @@ from app.calc import (
 )
 from app.db import get_conn, init_db, now_ist, seed_if_empty
 from app.ledger import (
+    create_item,
     delete_ledger,
     save_expense,
     save_purchase,
@@ -34,6 +35,7 @@ from app.ledger import (
     save_supplier_payment,
     save_udhaar_gave,
     save_udhaar_got,
+    update_item,
 )
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -265,6 +267,22 @@ def _write(fn):
         raise
     finally:
         conn.close()
+
+
+@app.post("/api/items")
+def post_item(body: dict = Body(...)):
+    return _write(lambda conn: create_item(conn, body))
+
+
+@app.put("/api/items/{item_id}")
+def put_item(item_id: int, body: dict = Body(...)):
+    def run(conn):
+        result = update_item(conn, item_id, body)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Not found")
+        return result
+
+    return _write(run)
 
 
 @app.post("/api/sales")

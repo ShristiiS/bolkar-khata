@@ -642,3 +642,161 @@ def delete_ledger(conn, table: str, row_id: int):
     if handler is None:
         return None
     return handler(conn, row_id)
+
+
+def _sent(body: dict, key: str) -> bool:
+    return key in body and body[key] is not None
+
+
+def _non_negative(value):
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, str):
+        value = value.strip()
+        if not value:
+            return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if number != number or number in (float("inf"), float("-inf")) or number < 0:
+        return None
+    return number
+
+
+_ITEM_NUMBER_QUESTIONS = {
+    "cp": "Kharidne ka daam kitna?",
+    "sp": "Bechne ka daam kitna?",
+    "qty": "Kitna stock?",
+    "low_alert": "Kam stock ki limit kitni?",
+}
+
+
+def _item_number(body: dict, key: str, as_money: bool):
+    if not _sent(body, key):
+        return False, None, None
+    number = _non_negative(body.get(key))
+    if number is None:
+        return True, None, _ask(key, _ITEM_NUMBER_QUESTIONS[key])
+    if as_money:
+        number = money(number)
+    else:
+        number = round(number, 4)
+    return True, number, None
+
+
+def _exists(item) -> dict:
+    return {
+        "status": "exists",
+        "id": item["id"],
+        "question": f"{item['name']} pehle se hai.",
+    }
+
+
+def _show(value):
+    if value is None or isinstance(value, str):
+        return value
+    return _num(value)
+
+
+def _different(before, after) -> bool:
+    if isinstance(before, str) or isinstance(after, str):
+        return before != after
+    if before is None or after is None:
+        return before is not after
+    return _num(before) != _num(after)
+
+
+def create_item(conn, body) -> dict:
+    body = _body(body)
+    name = _text(body.get("name")) if _sent(body, "name") or "name" in body else None
+    if not name:
+        return _ask("name", "Saaman ka naam?")
+    existing = _find(conn, "items", name)
+    if existing is not None:
+        return _exists(existing)
+
+    values = {"cp": None, "sp": None, "qty": 0, "low_alert": 5}
+    for key, as_money in (("cp", True), ("sp", True), ("qty", False), ("low_alert", False)):
+        sent, number, problem = _item_number(body, key, as_money)
+        if problem:
+            return problem
+        if sent:
+            values[key] = number
+
+    cur = conn.execute(
+        """
+        INSERT INTO items (name, qty, cp, sp, low_alert)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (name, values["qty"], values["cp"], values["sp"], values["low_alert"]),
+    )
+    return {
+        "status": "saved",
+        "table": "items",
+        "id": cur.lastrowid,
+        "message": f"{name} add ho gaya.",
+    }
+
+
+def update_item(conn, item_id: int, body):
+    body = _body(body)
+    item = conn.execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
+    if item is None:
+        return None
+
+    new_name = item["name"]
+    if _sent(body, "name") or "name" in body:
+        renamed = _text(body.get("name"))
+        if not renamed:
+            return _ask("name", "Saaman ka naam?")
+        other = _find(conn, "items", renamed)
+        if other is not None and other["id"] != item["id"]:
+            return _exists(other)
+        new_name = renamed
+
+    updates = {}
+    for key, as_money in (("cp", True), ("sp", True), ("qty", False), ("low_alert", False)):
+        sent, number, problem = _item_number(body, key, as_money)
+        if problem:
+            return problem
+        if sent:
+            updates[key] = number
+
+    changes = []
+    if new_name != item["name"]:
+        changes.append(
+            {"what": "name", "name": new_name, "from": item["name"], "to": new_name}
+        )
+    for key in ("cp", "sp", "qty", "low_alert"):
+        if key not in updates or not _different(item[key], updates[key]):
+            continue
+        changes.append(
+            {
+                "what": key,
+                "name": new_name,
+                "from": _show(item[key]),
+                "to": _show(updates[key]),
+            }
+        )
+
+    sets = []
+    params = []
+    if new_name != item["name"]:
+        sets.append("name = ?")
+        params.append(new_name)
+    for key in ("cp", "sp", "qty", "low_alert"):
+        if key in updates and _different(item[key], updates[key]):
+            sets.append(f"{key} = ?")
+            params.append(updates[key])
+    if sets:
+        params.append(item_id)
+        conn.execute(f"UPDATE items SET {', '.join(sets)} WHERE id = ?", params)
+
+    return {
+        "status": "saved",
+        "table": "items",
+        "id": item_id,
+        "message": f"{new_name} update ho gaya.",
+        "changes": changes,
+    }
