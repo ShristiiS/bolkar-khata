@@ -1,4 +1,4 @@
-from app.calc import customer_detail, money, udhaar_move_label
+from app.calc import customer_detail, money, supplier_detail, udhaar_move_label
 from app.db import now_ist
 
 DELETABLE = (
@@ -289,7 +289,7 @@ def save_udhaar_gave(conn, body) -> dict:
     )
 
 
-def _against_id(body: dict):
+def _against_id(body: dict, missing: str = "Ye udhaar is customer ka nahi hai."):
     if not _provided(body, "against_id"):
         return None, None
     raw = body.get("against_id")
@@ -298,13 +298,13 @@ def _against_id(body: dict):
         if not raw:
             return None, None
     if isinstance(raw, bool) or (isinstance(raw, float) and not raw.is_integer()):
-        return None, _ask("against_id", "Ye udhaar is customer ka nahi hai.")
+        return None, _ask("against_id", missing)
     try:
         number = int(raw)
     except (TypeError, ValueError):
-        return None, _ask("against_id", "Ye udhaar is customer ka nahi hai.")
+        return None, _ask("against_id", missing)
     if number <= 0:
-        return None, _ask("against_id", "Ye udhaar is customer ka nahi hai.")
+        return None, _ask("against_id", missing)
     return number, None
 
 
@@ -385,6 +385,12 @@ def _purchase_cost(body: dict, item, qty: float, item_name: str):
             return None, None, _ask("cp", question)
         total = money(cost)
         return total, money(total / qty), None
+    if _provided(body, "rate"):
+        rate = _positive(body.get("rate"))
+        if rate is None:
+            return None, None, _ask("cp", question)
+        unit = money(rate)
+        return money(unit * qty), unit, None
     if _provided(body, "price"):
         price = _positive(body.get("price"))
         if price is None:
@@ -476,19 +482,62 @@ def save_supplier_payment(conn, body) -> dict:
     if supplier is None:
         return _unknown("supplier", supplier_name)
     amount = money(amount)
+    before = supplier_detail(conn, supplier["id"])
+    wrong = "Ye kharid is supplier ki nahi hai."
+    against_id, problem = _against_id(body, wrong)
+    if problem:
+        return problem
+    if against_id is not None:
+        match = None
+        for row in before["purchases"]:
+            if row["id"] == against_id:
+                match = row
+                break
+        if match is None:
+            return _ask("against_id", wrong)
+        if amount > float(match["baaki"]) + 1e-9:
+            return _ask("amount", f"Is kharid mein sirf ₹{_fmt(match['baaki'])} baaki hai.")
+    else:
+        total_baaki = money(sum(row["baaki"] for row in before["purchases"]))
+        if amount > float(total_baaki) + 1e-9:
+            return _ask("amount", f"{supplier['name']} ka kul baaki sirf ₹{_fmt(total_baaki)} hai.")
     cur = conn.execute(
         """
-        INSERT INTO supplier_payments (supplier_id, amount, note, created_at)
-        VALUES (?, ?, ?, ?)
+        INSERT INTO supplier_payments (supplier_id, amount, note, created_at, against_id)
+        VALUES (?, ?, ?, ?, ?)
         """,
-        (supplier["id"], amount, _note(body), _now()),
+        (supplier["id"], amount, _note(body), _now(), against_id),
     )
-    return _saved(
-        "supplier_payments",
-        cur.lastrowid,
-        f"{supplier['name']} ko {_fmt(amount)} rupaye diye.",
-        [],
-    )
+    after = supplier_detail(conn, supplier["id"])
+    before_by = {row["id"]: row for row in before["purchases"]}
+    changes = []
+    parts = []
+    moved = sorted(after["purchases"], key=lambda row: (row.get("created_at") or "", row["id"]))
+    for row in moved:
+        old = before_by.get(row["id"])
+        old_status = old["status"] if old else None
+        old_diya = old["diya"] if old else 0
+        if old_status != row["status"]:
+            changes.append({
+                "what": "kharid",
+                "id": row["id"],
+                "name": udhaar_move_label(row.get("item_name"), row.get("created_at")),
+                "from": old_status,
+                "to": row["status"],
+            })
+        delta = money(row["diya"] - old_diya)
+        if delta > 0:
+            label = udhaar_move_label(row.get("item_name"), row.get("created_at"))
+            if row["status"] == "pura":
+                parts.append(f"{label} pura chuk gaya")
+            else:
+                parts.append(f"{label} ₹{_fmt(delta)} chuka")
+    message = f"{supplier['name']} ko ₹{_fmt(amount)} diye"
+    if parts:
+        message += ": " + ", ".join(parts) + "."
+    else:
+        message += "."
+    return _saved("supplier_payments", cur.lastrowid, message, changes)
 
 
 def save_expense(conn, body) -> dict:
@@ -623,6 +672,10 @@ def _delete_purchase(conn, row_id: int):
     if float(row["stock"]) + 1e-9 < float(row["qty"]):
         return _blocked("Ye maal bik chuka hai, purchase delete nahi ho sakti.")
     change = _apply_stock(conn, row["item_id"], row["item_name"], row["stock"], -float(row["qty"]))
+    conn.execute(
+        "UPDATE supplier_payments SET against_id = NULL WHERE against_id = ?",
+        (row_id,),
+    )
     conn.execute("DELETE FROM purchases WHERE id = ?", (row_id,))
     return _deleted(
         "purchases",

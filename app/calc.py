@@ -498,36 +498,162 @@ def customer_detail(conn, customer_id: int, limit=None, offset: int = 0):
     }
 
 
-def supplier_dues(conn, q: str | None = None, baaki_only: bool = False, limit=None, offset: int = 0) -> dict:
-    rows = conn.execute(
+def allocate_supplier(purchases: list, payments: list) -> dict:
+    def settled_flag(row) -> bool:
+        return str(row.get("paid") or "").lower() == "paid"
+
+    open_rows = [row for row in purchases if not settled_flag(row)]
+    closed_rows = [row for row in purchases if settled_flag(row)]
+    ordered = sorted(open_rows, key=lambda row: (row.get("created_at") or "", row["id"]))
+    applied = {row["id"]: 0.0 for row in ordered}
+    by_id = {row["id"]: row for row in ordered}
+    general = 0.0
+    targeted = []
+    loose = []
+    for row in payments:
+        if row.get("against_id"):
+            targeted.append(row)
+        else:
+            loose.append(row)
+    targeted.sort(key=lambda row: (row.get("created_at") or "", row["id"]))
+    for pay in targeted:
+        amount = money(pay["amount"])
+        target = by_id.get(pay["against_id"])
+        if target is None:
+            general = money(general + amount)
+            continue
+        room = money(float(target["cost"]) - applied[target["id"]])
+        if room < 0:
+            room = 0.0
+        used = money(amount if amount < room else room)
+        applied[target["id"]] = money(applied[target["id"]] + used)
+        extra = money(amount - used)
+        if extra > 0:
+            general = money(general + extra)
+    for pay in loose:
+        general = money(general + money(pay["amount"]))
+    settled = []
+    total_baaki = 0.0
+    for row in ordered:
+        cost = money(row["cost"])
+        room = money(cost - applied[row["id"]])
+        if room < 0:
+            room = 0.0
+        used = money(general if general < room else room)
+        diya = money(applied[row["id"]] + used)
+        general = money(general - used)
+        if general < 0:
+            general = 0.0
+        baaki = money(cost - diya)
+        if baaki < 0:
+            baaki = 0.0
+        if baaki == 0:
+            status = "pura"
+        elif diya == 0:
+            status = "baaki"
+        else:
+            status = "aadha"
+        total_baaki = money(total_baaki + baaki)
+        settled.append(_settled_purchase(row, diya, baaki, status))
+    for row in closed_rows:
+        cost = money(row["cost"])
+        settled.append(_settled_purchase(row, cost, 0.0, "paid"))
+    advance = general if general > 0 else 0.0
+    return {
+        "purchases": settled,
+        "advance": money(advance),
+        "dues": money(total_baaki - advance),
+        "total_baaki": total_baaki,
+    }
+
+
+def _settled_purchase(row, diya, baaki, status) -> dict:
+    return {
+        "id": row["id"],
+        "supplier_id": row.get("supplier_id"),
+        "supplier_name": row.get("supplier_name"),
+        "item_name": row.get("item_name"),
+        "qty": row.get("qty"),
+        "cost": money(row["cost"]),
+        "paid": row.get("paid"),
+        "created_at": row.get("created_at"),
+        "rate": _unit_price(row.get("cost"), row.get("qty")),
+        "diya": diya,
+        "baaki": baaki,
+        "status": status,
+    }
+
+
+def _supplier_books(conn):
+    purchase_rows = conn.execute(
         """
         SELECT
-          s.id,
-          s.name,
-          COALESCE((
-            SELECT SUM(p.cost) FROM purchases p
-            WHERE p.supplier_id = s.id AND p.paid = 'baaki'
-          ), 0)
-            - COALESCE((
-            SELECT SUM(sp.amount) FROM supplier_payments sp
-            WHERE sp.supplier_id = s.id
-          ), 0) AS dues,
-          (
-            SELECT MAX(p.created_at) FROM purchases p
-            WHERE p.supplier_id = s.id
-          ) AS last_purchase
-        FROM suppliers s
+          p.id, p.supplier_id, s.name AS supplier_name, i.name AS item_name,
+          p.qty, p.cost, p.paid, p.created_at
+        FROM purchases p
+        JOIN suppliers s ON s.id = p.supplier_id
+        JOIN items i ON i.id = p.item_id
         """
     ).fetchall()
-    suppliers = [
-        {
+    payment_rows = conn.execute(
+        """
+        SELECT id, supplier_id, amount, note, created_at, against_id
+        FROM supplier_payments
+        """
+    ).fetchall()
+    purchases = {}
+    payments = {}
+    for row in purchase_rows:
+        purchases.setdefault(row["supplier_id"], []).append({
+            "id": row["id"],
+            "supplier_id": row["supplier_id"],
+            "supplier_name": row["supplier_name"],
+            "item_name": row["item_name"],
+            "qty": row["qty"],
+            "cost": row["cost"],
+            "paid": row["paid"],
+            "created_at": row["created_at"],
+        })
+    for row in payment_rows:
+        payments.setdefault(row["supplier_id"], []).append({
+            "id": row["id"],
+            "supplier_id": row["supplier_id"],
+            "amount": row["amount"],
+            "note": row["note"],
+            "created_at": row["created_at"],
+            "against_id": row["against_id"],
+        })
+    return purchases, payments
+
+
+def _latest_at(rows) -> str | None:
+    latest = None
+    for row in rows:
+        created = row.get("created_at")
+        if created and (latest is None or str(created) > str(latest)):
+            latest = created
+    return latest
+
+
+def supplier_dues(conn, q: str | None = None, baaki_only: bool = False, limit=None, offset: int = 0) -> dict:
+    purchase_books, payment_books = _supplier_books(conn)
+    rows = conn.execute("SELECT id, name FROM suppliers").fetchall()
+    suppliers = []
+    for row in rows:
+        purchases = purchase_books.get(row["id"], [])
+        payments = payment_books.get(row["id"], [])
+        share = allocate_supplier(purchases, payments)
+        last_purchase = _latest_at(purchases)
+        last_activity = _latest_at(purchases + payments)
+        suppliers.append({
             "id": row["id"],
             "name": row["name"],
-            "dues": money(row["dues"]),
-            "last_purchase": row["last_purchase"],
-        }
-        for row in rows
-    ]
+            "dues": share["dues"],
+            "last_purchase": last_purchase,
+            "pending_count": sum(1 for item in share["purchases"] if item["baaki"] > 0),
+            "paid_count": sum(1 for item in share["purchases"] if item["baaki"] == 0),
+            "last_date": None if not last_activity else str(last_activity)[:10],
+        })
     total = money(sum(supplier["dues"] for supplier in suppliers))
     owing_count = sum(1 for supplier in suppliers if supplier["dues"] > 0)
     all_count = len(suppliers)
@@ -590,20 +716,6 @@ def supplier_detail(conn, supplier_id: int, limit=None, offset: int = 0):
     ).fetchone()
     if supplier is None:
         return None
-    dues_row = conn.execute(
-        """
-        SELECT
-          COALESCE((
-            SELECT SUM(cost) FROM purchases
-            WHERE supplier_id = ? AND paid = 'baaki'
-          ), 0)
-            - COALESCE((
-            SELECT SUM(amount) FROM supplier_payments
-            WHERE supplier_id = ?
-          ), 0) AS dues
-        """,
-        (supplier_id, supplier_id),
-    ).fetchone()
     purchase_rows = conn.execute(
         """
         SELECT p.id, i.name AS item_name, p.qty, p.cost, p.paid, p.created_at
@@ -616,33 +728,68 @@ def supplier_detail(conn, supplier_id: int, limit=None, offset: int = 0):
     ).fetchall()
     payment_rows = conn.execute(
         """
-        SELECT id, amount, note, created_at
+        SELECT id, amount, note, created_at, against_id
         FROM supplier_payments
         WHERE supplier_id = ?
         ORDER BY created_at DESC, id DESC
         """,
         (supplier_id,),
     ).fetchall()
-    purchases = [
+    purchase_inputs = [
         {
             "id": row["id"],
+            "supplier_id": supplier_id,
+            "supplier_name": supplier["name"],
             "item_name": row["item_name"],
             "qty": row["qty"],
-            "cost": money(row["cost"]),
+            "cost": row["cost"],
             "paid": row["paid"],
             "created_at": row["created_at"],
         }
         for row in purchase_rows
     ]
-    payments = [
+    payment_inputs = [
         {
+            "id": row["id"],
+            "amount": row["amount"],
+            "note": row["note"],
+            "created_at": row["created_at"],
+            "against_id": row["against_id"],
+        }
+        for row in payment_rows
+    ]
+    share = allocate_supplier(purchase_inputs, payment_inputs)
+    by_id = {row["id"]: row for row in share["purchases"]}
+    labels = {
+        row["id"]: udhaar_against_label(row["item_name"], row["qty"], row["created_at"])
+        for row in purchase_inputs
+    }
+    purchases = []
+    for row in purchase_rows:
+        shared = by_id[row["id"]]
+        purchases.append({
+            "id": row["id"],
+            "item_name": row["item_name"],
+            "qty": row["qty"],
+            "cost": shared["cost"],
+            "paid": row["paid"],
+            "created_at": row["created_at"],
+            "rate": shared["rate"],
+            "diya": shared["diya"],
+            "baaki": shared["baaki"],
+            "status": shared["status"],
+        })
+    payments = []
+    for row in payment_rows:
+        against_id = row["against_id"]
+        payments.append({
             "id": row["id"],
             "amount": money(row["amount"]),
             "note": row["note"],
             "created_at": row["created_at"],
-        }
-        for row in payment_rows
-    ]
+            "against_id": against_id,
+            "against_label": labels.get(against_id) if against_id else None,
+        })
     combined = []
     for row in purchases:
         combined.append({
@@ -653,6 +800,10 @@ def supplier_detail(conn, supplier_id: int, limit=None, offset: int = 0):
             "cost": row["cost"],
             "paid": row["paid"],
             "created_at": row["created_at"],
+            "rate": row["rate"],
+            "diya": row["diya"],
+            "baaki": row["baaki"],
+            "status": row["status"],
         })
     for row in payments:
         combined.append({
@@ -661,6 +812,8 @@ def supplier_detail(conn, supplier_id: int, limit=None, offset: int = 0):
             "amount": row["amount"],
             "note": row["note"],
             "created_at": row["created_at"],
+            "against_id": row["against_id"],
+            "against_label": row["against_label"],
         })
     combined.sort(
         key=lambda row: (row.get("created_at") or "", row["kind"], row["id"]),
@@ -669,13 +822,77 @@ def supplier_detail(conn, supplier_id: int, limit=None, offset: int = 0):
     page, total_count, has_more = page_rows(combined, limit, offset)
     return {
         "supplier": {"id": supplier["id"], "name": supplier["name"]},
-        "dues": money(dues_row["dues"]),
+        "dues": share["dues"],
+        "advance": share["advance"],
         "purchases": purchases,
         "payments": payments,
         "rows": page,
         "total_count": total_count,
         "has_more": has_more,
     }
+
+
+def supplier_items(conn, supplier_id: int):
+    supplier = conn.execute(
+        "SELECT id FROM suppliers WHERE id = ?",
+        (supplier_id,),
+    ).fetchone()
+    if supplier is None:
+        return None
+    rows = conn.execute(
+        """
+        SELECT p.item_id, i.name AS item_name, p.qty, p.cost, p.created_at
+        FROM purchases p
+        JOIN items i ON i.id = p.item_id
+        WHERE p.supplier_id = ?
+        ORDER BY p.created_at DESC, p.id DESC
+        """,
+        (supplier_id,),
+    ).fetchall()
+    seen = set()
+    items = []
+    for row in rows:
+        if row["item_id"] in seen:
+            continue
+        seen.add(row["item_id"])
+        created = row["created_at"]
+        items.append({
+            "item": row["item_name"],
+            "last_rate": _unit_price(row["cost"], row["qty"]),
+            "last_date": None if not created else str(created)[:10],
+        })
+    return items
+
+
+def purchase_entries(conn, q: str | None = None, window=None) -> list:
+    purchase_books, payment_books = _supplier_books(conn)
+    entries = []
+    for supplier_id, purchases in purchase_books.items():
+        share = allocate_supplier(purchases, payment_books.get(supplier_id, []))
+        supplier_name = purchases[0].get("supplier_name") or ""
+        for row in share["purchases"]:
+            created = row.get("created_at")
+            if not _in_window(created, window):
+                continue
+            item_name = row.get("item_name")
+            if q and not (_has(supplier_name, q) or _has(item_name, q)):
+                continue
+            entries.append({
+                "id": row["id"],
+                "supplier_id": supplier_id,
+                "supplier": supplier_name,
+                "item": item_name,
+                "qty": row.get("qty"),
+                "rate": row["rate"],
+                "cost": row["cost"],
+                "paid": row["paid"],
+                "diya": row["diya"],
+                "baaki": row["baaki"],
+                "status": row["status"],
+                "created_at": created,
+            })
+    entries.sort(key=lambda row: (row.get("created_at") or "", row["id"]), reverse=True)
+    return entries
 
 
 def returns_list(conn, window, q: str | None = None) -> list:

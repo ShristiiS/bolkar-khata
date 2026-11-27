@@ -69,7 +69,8 @@ CREATE TABLE IF NOT EXISTS supplier_payments (
   amount       REAL    NOT NULL,
   note         TEXT,
   created_at   TEXT    NOT NULL,
-  entry_id     INTEGER REFERENCES entries(id)
+  entry_id     INTEGER REFERENCES entries(id),
+  against_id   INTEGER REFERENCES purchases(id)
 );
 
 CREATE TABLE IF NOT EXISTS expenses (

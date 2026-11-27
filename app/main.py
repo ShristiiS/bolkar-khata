@@ -16,6 +16,7 @@ from app.calc import (
     money,
     munafa_today,
     page_rows,
+    purchase_entries,
     purchases_list,
     returns_list,
     sales_list,
@@ -24,6 +25,7 @@ from app.calc import (
     stock_list,
     supplier_detail,
     supplier_dues,
+    supplier_items,
     udhaar_entries,
 )
 from app.db import get_conn, init_db, now_ist, seed_if_empty
@@ -352,6 +354,35 @@ def udhaar_customer(
     return _query(read)
 
 
+@app.get("/api/purchases/entries")
+def purchase_entry_list(
+    q: str | None = None,
+    from_day: str | None = Query(None, alias="from"),
+    to_day: str | None = Query(None, alias="to"),
+    limit: int | None = None,
+    offset: int | None = None,
+):
+    query = _text(q)
+    span = _from_to(from_day, to_day)
+    if span is None:
+        today = now_ist().strftime("%Y-%m-%d")
+        span = ("span", today, today)
+    page_limit, page_offset = _paging(limit, offset, True)
+
+    def read(conn):
+        rows = purchase_entries(conn, query, span)
+        page, total, has_more = page_rows(rows, page_limit, page_offset)
+        return {
+            "from": span[1],
+            "to": span[2],
+            "entries": page,
+            "total_count": total,
+            "has_more": has_more,
+        }
+
+    return _query(read)
+
+
 @app.get("/api/purchases")
 def purchases(
     date: str | None = None,
@@ -406,6 +437,17 @@ def suppliers(
             limit=page_limit,
             offset=page_offset,
         )
+
+    return _query(read)
+
+
+@app.get("/api/suppliers/{supplier_id}/items")
+def supplier_item_list(supplier_id: int):
+    def read(conn):
+        items = supplier_items(conn, supplier_id)
+        if items is None:
+            raise HTTPException(status_code=404, detail="Supplier not found")
+        return items
 
     return _query(read)
 
