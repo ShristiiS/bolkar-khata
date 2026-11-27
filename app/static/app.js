@@ -119,7 +119,47 @@
       deDiye: "De diye (Paid)",
       searchStock: "Saaman khojiye…",
       searchExpense: "Kis cheez ka kharcha…",
-      searchSupplier: "Supplier ka naam…",
+      searchSupplier: "Supplier ka naam likhiye…",
+      supDueTotal: "Suppliers ko kul dena hai",
+      payBig: "+ Payment diya",
+      supLine: "N baaki · M paid · aakhri D",
+      listOweSup: "Jinko dena hai · sabse zyada upar",
+      listAllSup: "Sab suppliers · tap karke dekho",
+      noSupplier: "Is naam ka koi supplier nahi mila.",
+      noKharid: "Koi kharid nahi.",
+      listKharid: "Kharid · R",
+      usiWaqt: "usi waqt diye",
+      udhaarPe: "udhaar pe liya",
+      puraDiya: "Pura diya",
+      aadhaDiya: "Aadha diya",
+      paidGave: "✓ Paise de diye (X)",
+      thodaDiya: "Thoda diya",
+      cardHeadBuy: "Har kharid ka hisaab · ek tap mein payment",
+      payKab: "Payment kab diya",
+      diyeAmt: "₹X diye",
+      apneAapBuy: "apne aap (purani kharid pehle)",
+      noPayYet: "Abhi tak koi payment nahi diya.",
+      advanceDiya: "Advance diya",
+      supplierChuniye: "Supplier chuniye",
+      nayaSupplier: "+ Naya supplier jodo",
+      newSupplierPh: "Naye supplier ka naam",
+      kyaKharida: "Kya kharida",
+      saamanChuniye: "Saaman chuniye",
+      nayaSaaman: "+ Naya saaman",
+      newItemPh: "Naye saaman ka naam",
+      aakhriEk: "aakhri X ek ka",
+      daamOne: "1 ka daam (₹)",
+      deDiyeAbhi: "De diye (abhi)",
+      baakiBaad: "Baaki (baad mein dunga)",
+      needSupplier: "Supplier chuniye ya naya likhiye",
+      needItem: "Saaman chuniye ya naya likhiye",
+      needQty: "Kitne liye, likhiye",
+      needPrice: "Daam ya kul keemat likhiye",
+      kisKharid: "Kis kharid ke paise?",
+      apneAapBuyOpt: "Apne aap (purani pehle) · kul baaki ₹X",
+      needSupplierPick: "Supplier chuniye",
+      supBaaki: "N · baaki X",
+      lineBaaki: "baaki X",
       searchBuy: "Supplier ya saaman…",
       searchCustomer: "Customer ka naam likhiye…",
       searchUdhaar: "Customer ya saaman…",
@@ -297,7 +337,47 @@
       deDiye: "दे दिए (पेड)",
       searchStock: "सामान खोजिए…",
       searchExpense: "किस चीज़ का खर्चा…",
-      searchSupplier: "सप्लायर का नाम…",
+      searchSupplier: "सप्लायर का नाम लिखिए…",
+      supDueTotal: "सप्लायरों को कुल देना है",
+      payBig: "+ पेमेंट दिया",
+      supLine: "N बाकी · M पेड · आखिरी D",
+      listOweSup: "जिनको देना है · सबसे ज़्यादा ऊपर",
+      listAllSup: "सब सप्लायर · टैप करके देखो",
+      noSupplier: "इस नाम का कोई सप्लायर नहीं मिला।",
+      noKharid: "कोई खरीद नहीं।",
+      listKharid: "खरीद · R",
+      usiWaqt: "उसी वक्त दिए",
+      udhaarPe: "उधार पे लिया",
+      puraDiya: "पूरा दिया",
+      aadhaDiya: "आधा दिया",
+      paidGave: "✓ पैसे दे दिए (X)",
+      thodaDiya: "थोड़ा दिया",
+      cardHeadBuy: "हर खरीद का हिसाब · एक टैप में पेमेंट",
+      payKab: "पेमेंट कब दिया",
+      diyeAmt: "₹X दिए",
+      apneAapBuy: "अपने आप (पुरानी खरीद पहले)",
+      noPayYet: "अभी तक कोई पेमेंट नहीं दिया।",
+      advanceDiya: "एडवांस दिया",
+      supplierChuniye: "सप्लायर चुनिए",
+      nayaSupplier: "+ नया सप्लायर जोड़ो",
+      newSupplierPh: "नए सप्लायर का नाम",
+      kyaKharida: "क्या खरीदा",
+      saamanChuniye: "सामान चुनिए",
+      nayaSaaman: "+ नया सामान",
+      newItemPh: "नए सामान का नाम",
+      aakhriEk: "आखिरी X एक का",
+      daamOne: "1 का दाम (₹)",
+      deDiyeAbhi: "दे दिए (अभी)",
+      baakiBaad: "बाकी (बाद में दूंगा)",
+      needSupplier: "सप्लायर चुनिए या नया लिखिए",
+      needItem: "सामान चुनिए या नया लिखिए",
+      needQty: "कितने लिए, लिखिए",
+      needPrice: "दाम या कुल कीमत लिखिए",
+      kisKharid: "किस खरीद के पैसे?",
+      apneAapBuyOpt: "अपने आप (पुरानी पहले) · कुल बाकी ₹X",
+      needSupplierPick: "सप्लायर चुनिए",
+      supBaaki: "N · बाकी X",
+      lineBaaki: "बाकी X",
       searchBuy: "सप्लायर या सामान…",
       searchCustomer: "ग्राहक का नाम लिखिए…",
       searchUdhaar: "ग्राहक या सामान…",
@@ -1135,10 +1215,45 @@
   function ensureSuppliers() {
     if (hub.supplierNamesReady) return Promise.resolve(hub.supplierNames);
     return loadAll("/api/suppliers?filter=all", "suppliers").then(function (rows) {
+      hub.supplierRows = rows;
       hub.supplierNames = rows.map(function (row) { return row.name; });
+      hub.supplierByName = {};
+      rows.forEach(function (row) {
+        hub.supplierByName[String(row.name).trim().toLowerCase()] = row;
+      });
       hub.supplierNamesReady = true;
       return hub.supplierNames;
     });
+  }
+
+  function supplierIdOf(name) {
+    var key = String(name || "").trim().toLowerCase();
+    var found = hub.supplierByName && hub.supplierByName[key];
+    return found ? found.id : null;
+  }
+
+  function ensureSupplierItems(id) {
+    if (!id) return Promise.resolve([]);
+    hub.itemLists = hub.itemLists || {};
+    if (hub.itemLists[id]) return Promise.resolve(hub.itemLists[id]);
+    return fetchJson("/api/suppliers/" + id + "/items").then(function (result) {
+      var items = result.ok && Array.isArray(result.data) ? result.data : [];
+      hub.itemLists[id] = items;
+      return items;
+    });
+  }
+
+  function ensureSupplierDetail(name) {
+    function fetchOne() {
+      var id = supplierIdOf(name);
+      if (!id) return Promise.resolve(null);
+      return fetchJson("/api/suppliers/" + id).then(function (result) {
+        if (result.ok && result.data) hub.supplierDetails[id] = result.data;
+        return hub.supplierDetails[id] || null;
+      });
+    }
+    if (supplierIdOf(name)) return fetchOne();
+    return ensureSuppliers().then(fetchOne);
   }
 
   function ensureCustomerDetail(name) {
@@ -1474,14 +1589,25 @@
     return names;
   }
 
-  function canonicalCustomer(name) {
+  function canonicalFrom(names, name) {
     var key = String(name || "").trim().toLowerCase();
     if (!key) return "";
-    var names = hub.customerNames || [];
-    for (var i = 0; i < names.length; i++) {
-      if (String(names[i]).trim().toLowerCase() === key) return names[i];
+    var list = names || [];
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i]).trim().toLowerCase() === key) return list[i];
     }
     return String(name).trim();
+  }
+
+  function canonicalCustomer(name) {
+    return canonicalFrom(hub.customerNames, name);
+  }
+
+  function canonicalItem(name) {
+    var stockNames = stockItems.map(function (item) { return item.name; });
+    var matched = canonicalFrom(stockNames, name);
+    if (matched && stockNames.some(function (item) { return item === matched; })) return matched;
+    return String(name || "").trim();
   }
 
   function readGaveCustomer() {
@@ -1585,13 +1711,380 @@
     return wrap;
   }
 
+  function suppliersAZ() {
+    var rows = (hub.supplierRows || []).slice();
+    rows.sort(function (a, b) {
+      return String(a.name).localeCompare(String(b.name), "en", { sensitivity: "base" });
+    });
+    return rows;
+  }
+
+  function readSupplier() {
+    var typed = document.getElementById("field-supplier-new");
+    if (typed) return typed.value.trim();
+    var select = document.getElementById("field-supplier");
+    if (!select || select.value === "__new__") return "";
+    return select.value.trim();
+  }
+
+  function readItem() {
+    var typed = document.getElementById("field-item-new");
+    if (typed) return typed.value.trim();
+    var select = document.getElementById("field-item");
+    if (!select || select.value === "__new__") return "";
+    return select.value.trim();
+  }
+
+  function purchaseDraft(extra) {
+    var base = {
+      _draft: true,
+      _newSupplier: !!document.getElementById("field-supplier-new"),
+      _newItem: !!document.getElementById("field-item-new"),
+      supplier_name: readSupplier(),
+      item_name: readItem(),
+      qty: readText("qty"),
+      rate: readText("rate"),
+      cost: readText("cost"),
+      paid: readText("paid") || "paid"
+    };
+    if (!extra) return base;
+    Object.keys(extra).forEach(function (key) { base[key] = extra[key]; });
+    return base;
+  }
+
+  function supplierField(row) {
+    var wrap = document.createElement("div");
+    wrap.className = "field";
+    if (row && row._newSupplier) {
+      wrap.appendChild(document.createTextNode(t("newSupplierPh")));
+      var input = document.createElement("input");
+      input.id = "field-supplier-new";
+      input.type = "text";
+      input.autocomplete = "off";
+      input.placeholder = t("newSupplierPh");
+      input.value = row.supplier_name ? row.supplier_name : "";
+      var back = document.createElement("button");
+      back.type = "button";
+      back.className = "back-link";
+      back.textContent = t("listSe");
+      back.addEventListener("click", function () {
+        renderFields("purchase", purchaseDraft({
+          _newSupplier: false,
+          _newItem: false,
+          supplier_name: "",
+          item_name: "",
+          rate: "",
+          cost: ""
+        }));
+      });
+      wrap.appendChild(input);
+      wrap.appendChild(back);
+      setTimeout(function () { input.focus(); }, 0);
+      return wrap;
+    }
+    wrap.appendChild(document.createTextNode(t("supplier")));
+    var select = document.createElement("select");
+    select.id = "field-supplier";
+    var blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = t("supplierChuniye");
+    select.appendChild(blank);
+    var rows = suppliersAZ();
+    var wanted = row && row.supplier_name ? String(row.supplier_name).trim() : "";
+    var match = "";
+    rows.forEach(function (supplier) {
+      if (wanted && String(supplier.name).trim().toLowerCase() === wanted.toLowerCase()) match = supplier.name;
+    });
+    if (wanted && !match) {
+      var extra = document.createElement("option");
+      extra.value = wanted;
+      extra.textContent = wanted;
+      select.appendChild(extra);
+      match = wanted;
+    }
+    rows.forEach(function (supplier) {
+      var option = document.createElement("option");
+      option.value = supplier.name;
+      option.textContent = supplier.name;
+      select.appendChild(option);
+    });
+    var add = document.createElement("option");
+    add.value = "__new__";
+    add.textContent = t("nayaSupplier");
+    select.appendChild(add);
+    select.value = match;
+    select.addEventListener("change", function () {
+      var qty = readText("qty");
+      var paid = readText("paid") || "paid";
+      if (select.value === "__new__") {
+        renderFields("purchase", {
+          _draft: true,
+          _newSupplier: true,
+          _newItem: false,
+          supplier_name: "",
+          item_name: "",
+          qty: qty,
+          rate: "",
+          cost: "",
+          paid: paid
+        });
+        return;
+      }
+      var name = select.value;
+      var next = {
+        _draft: true,
+        _newSupplier: false,
+        _newItem: false,
+        supplier_name: name,
+        item_name: "",
+        qty: qty,
+        rate: "",
+        cost: "",
+        paid: paid
+      };
+      ensureSupplierItems(supplierIdOf(name)).then(function () {
+        if (!form || form.tab !== "purchase") return;
+        renderFields("purchase", next);
+      });
+    });
+    wrap.appendChild(select);
+    return wrap;
+  }
+
+  function itemField(row) {
+    var wrap = document.createElement("div");
+    wrap.className = "field";
+    var supplierName = row && row.supplier_name ? String(row.supplier_name).trim() : "";
+    var direct = !supplierName || (row && row._newSupplier);
+    if (!direct && row && row._newItem) {
+      wrap.appendChild(document.createTextNode(t("newItemPh")));
+      var typed = document.createElement("input");
+      typed.id = "field-item-new";
+      typed.type = "text";
+      typed.autocomplete = "off";
+      typed.placeholder = t("newItemPh");
+      typed.value = row.item_name ? row.item_name : "";
+      var back = document.createElement("button");
+      back.type = "button";
+      back.className = "back-link";
+      back.textContent = t("listSe");
+      back.addEventListener("click", function () {
+        renderFields("purchase", purchaseDraft({
+          _newItem: false,
+          item_name: "",
+          rate: "",
+          cost: ""
+        }));
+      });
+      wrap.appendChild(typed);
+      wrap.appendChild(back);
+      setTimeout(function () { typed.focus(); }, 0);
+      return wrap;
+    }
+    wrap.appendChild(document.createTextNode(t("kyaKharida")));
+    if (direct) {
+      var input = document.createElement("input");
+      input.id = "field-item";
+      input.type = "text";
+      input.autocomplete = "off";
+      input.placeholder = t("naam");
+      input.value = row && row.item_name ? row.item_name : "";
+      wrap.appendChild(input);
+      return wrap;
+    }
+    var select = document.createElement("select");
+    select.id = "field-item";
+    var blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = t("saamanChuniye");
+    select.appendChild(blank);
+    var id = supplierIdOf(supplierName);
+    var items = (hub.itemLists && id && hub.itemLists[id]) || [];
+    var wanted = row && row.item_name ? String(row.item_name).trim() : "";
+    var match = "";
+    items.forEach(function (item) {
+      var option = document.createElement("option");
+      option.value = item.item;
+      option.textContent = item.item + " · " + t("aakhriEk").replace("X", inr(item.last_rate));
+      if (wanted && String(item.item).trim().toLowerCase() === wanted.toLowerCase()) match = item.item;
+      select.appendChild(option);
+    });
+    if (wanted && !match) {
+      var kept = document.createElement("option");
+      kept.value = wanted;
+      kept.textContent = wanted;
+      select.appendChild(kept);
+      match = wanted;
+    }
+    var add = document.createElement("option");
+    add.value = "__new__";
+    add.textContent = t("nayaSaaman");
+    select.appendChild(add);
+    select.value = match;
+    select.addEventListener("change", function () {
+      if (select.value === "__new__") {
+        renderFields("purchase", purchaseDraft({
+          _newItem: true,
+          item_name: "",
+          rate: "",
+          cost: ""
+        }));
+        return;
+      }
+      var chosen = null;
+      for (var i = 0; i < items.length; i++) {
+        if (items[i].item === select.value) chosen = items[i];
+      }
+      var rate = document.getElementById("field-rate");
+      if (!rate) return;
+      rate.value = chosen && chosen.last_rate != null ? numberText(chosen.last_rate) : "";
+      rate.dispatchEvent(new Event("input"));
+    });
+    wrap.appendChild(select);
+    return wrap;
+  }
+
+  function linkBuyPrices() {
+    var qty = document.getElementById("field-qty");
+    var rate = document.getElementById("field-rate");
+    var cost = document.getElementById("field-cost");
+    if (!qty || !rate || !cost) return;
+    var lock = false;
+    function num(el) {
+      if (!el || el.value.trim() === "") return null;
+      var value = Number(el.value);
+      return isFinite(value) ? value : null;
+    }
+    function set(el, value) {
+      lock = true;
+      el.value = value == null ? "" : numberText(Math.round(value * 100) / 100);
+      lock = false;
+    }
+    rate.addEventListener("input", function () {
+      if (lock) return;
+      var count = num(qty);
+      var unit = num(rate);
+      if (count != null && unit != null) set(cost, count * unit);
+      else set(cost, null);
+      syncTotal("purchase");
+    });
+    cost.addEventListener("input", function () {
+      if (lock) return;
+      var count = num(qty);
+      var total = num(cost);
+      if (count && total != null) set(rate, total / count);
+      else if (total == null) set(rate, null);
+      syncTotal("purchase");
+    });
+    qty.addEventListener("input", function () {
+      if (lock) return;
+      var count = num(qty);
+      var unit = num(rate);
+      var total = num(cost);
+      if (count != null && unit != null) set(cost, count * unit);
+      else if (count && total != null) set(rate, total / count);
+      syncTotal("purchase");
+    });
+    syncTotal("purchase");
+  }
+
+  function paymentTargets(supplierName, selectedId) {
+    var id = supplierIdOf(supplierName);
+    var detail = id && hub.supplierDetails ? hub.supplierDetails[id] : null;
+    var rows = (detail && detail.purchases) || [];
+    var open = [];
+    var chosen = null;
+    var total = 0;
+    rows.forEach(function (row) {
+      if (Number(row.baaki) > 0.001) {
+        open.push(row);
+        total += Number(row.baaki);
+      }
+      if (selectedId && String(row.id) === String(selectedId)) chosen = row;
+    });
+    total = Math.round(total * 100) / 100;
+    if (chosen && open.every(function (row) { return String(row.id) !== String(chosen.id); })) open.push(chosen);
+    var wrap = document.createElement("label");
+    wrap.className = "field";
+    wrap.appendChild(document.createTextNode(t("kisKharid")));
+    var select = document.createElement("select");
+    select.id = "field-against";
+    var blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = t("apneAapBuyOpt").replace("X", plainNum(total));
+    select.appendChild(blank);
+    open.forEach(function (row) {
+      var option = document.createElement("option");
+      option.value = String(row.id);
+      option.textContent = dayLabel(row.created_at) + " · " + (row.item_name || "—") + " × " + plainNum(row.qty) + " · " + t("lineBaaki").replace("X", inr(row.baaki));
+      select.appendChild(option);
+    });
+    var selected = selectedId ? String(selectedId) : "";
+    select.value = open.some(function (row) { return String(row.id) === selected; }) ? selected : "";
+    select.addEventListener("change", function () {
+      var amount = document.getElementById("field-amount");
+      if (!amount) return;
+      if (!select.value) {
+        amount.value = numberText(total);
+        return;
+      }
+      for (var i = 0; i < open.length; i++) {
+        if (String(open[i].id) === select.value) {
+          amount.value = numberText(open[i].baaki);
+          return;
+        }
+      }
+    });
+    wrap.appendChild(select);
+    return { field: wrap, totalText: numberText(total), open: open };
+  }
+
+  function paymentSupplierField(row) {
+    var wrap = document.createElement("label");
+    wrap.className = "field";
+    wrap.appendChild(document.createTextNode(t("supplier")));
+    var select = document.createElement("select");
+    select.id = "field-supplier";
+    var blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = t("supplierChuniye");
+    select.appendChild(blank);
+    var rows = suppliersAZ();
+    var wanted = row && row.supplier_name ? String(row.supplier_name).trim() : "";
+    var match = "";
+    rows.forEach(function (supplier) {
+      var option = document.createElement("option");
+      option.value = supplier.name;
+      var due = Number(supplier.dues);
+      if (due < 0) due = 0;
+      option.textContent = t("supBaaki").replace("N", supplier.name).replace("X", inr(due));
+      if (wanted && String(supplier.name).trim().toLowerCase() === wanted.toLowerCase()) match = supplier.name;
+      select.appendChild(option);
+    });
+    select.value = match;
+    select.addEventListener("change", function () {
+      var name = select.value;
+      ensureSupplierDetail(name).then(function () {
+        if (!form || form.tab !== "payment") return;
+        renderFields("payment", {
+          _draft: true,
+          supplier_name: name,
+          against_id: "",
+          amount: ""
+        });
+      });
+    });
+    wrap.appendChild(select);
+    return wrap;
+  }
+
   function paidSelect(selected) {
     var wrap = document.createElement("label");
     wrap.className = "field";
     wrap.appendChild(document.createTextNode(t("paise")));
     var select = document.createElement("select");
     select.id = "field-paid";
-    [["paid", t("deDiye")], ["baaki", t("baakiWord")]].forEach(function (pair) {
+    [["paid", t("deDiyeAbhi")], ["baaki", t("baakiBaad")]].forEach(function (pair) {
       var option = document.createElement("option");
       option.value = pair[0];
       option.textContent = pair[1];
@@ -1763,21 +2256,39 @@
       return;
     }
     if (tab === "purchase") {
+      var rateText = "";
       var costText = "";
-      if (row && row._draft) costText = textOf(row, "cost");
-      else if (row && row.cost != null) costText = numberText(row.cost);
-      box.appendChild(suggestInput("supplier", t("supplier"), textOf(row, "supplier_name"), hub.supplierNames || namesOf(hub.suppliers)));
-      box.appendChild(suggestInput("item", t("saaman"), textOf(row, "item_name"), stockItems.map(function (item) { return item.name; })));
+      if (row && row._draft) {
+        rateText = textOf(row, "rate");
+        costText = textOf(row, "cost");
+      } else if (row) {
+        if (row.rate != null) rateText = numberText(row.rate);
+        if (row.cost != null) costText = numberText(row.cost);
+      }
+      box.appendChild(supplierField(row));
+      box.appendChild(itemField(row));
       box.appendChild(fieldInput("qty", t("kitne"), row && row._draft ? textOf(row, "qty") : (row && row.qty != null ? numberText(row.qty) : ""), "number"));
+      box.appendChild(fieldInput("rate", t("daamOne"), rateText, "number"));
       box.appendChild(fieldInput("cost", t("kulKeemat"), costText, "number"));
       box.appendChild(paidSelect(row && row.paid ? row.paid : "paid"));
-      syncTotal(tab);
+      linkBuyPrices();
       return;
     }
     if (tab === "payment") {
-      var payAmount = "";
-      if (row && row._draft) payAmount = textOf(row, "amount");
-      else if (row && row.amount != null) payAmount = numberText(row.amount);
+      box.appendChild(paymentSupplierField(row));
+      var pickedPay = paymentTargets(textOf(row, "supplier_name"), row && row.against_id);
+      box.appendChild(pickedPay.field);
+      var payAmount = pickedPay.totalText;
+      if (row && row.against_id) {
+        for (var bi = 0; bi < pickedPay.open.length; bi++) {
+          if (String(pickedPay.open[bi].id) === String(row.against_id)) {
+            payAmount = numberText(pickedPay.open[bi].baaki);
+            break;
+          }
+        }
+      }
+      if (row && row._draft && row.amount !== "") payAmount = row.amount;
+      else if (row && !row._draft && row.amount != null && row.amount !== "") payAmount = numberText(row.amount);
       box.appendChild(fieldInput("amount", t("rakamRupee"), payAmount, "number"));
       syncTotal(tab);
       return;
@@ -1791,16 +2302,29 @@
   function syncTotal(tab) {
     var box = document.getElementById("sheet-total");
     if (!box) return;
-    var show = tab === "sales" || tab === "returns" || tab === "udhaar-gave";
+    var show = tab === "sales" || tab === "returns" || tab === "udhaar-gave" || tab === "purchase";
     if (!show) {
       box.hidden = true;
       box.textContent = "";
       return;
     }
     var qtyVal = readNumber("qty");
-    var priceVal = readNumber("price");
+    var priceVal = tab === "purchase" ? readNumber("rate") : readNumber("price");
     var qty = typeof qtyVal === "number" ? qtyVal : 0;
     var price = typeof priceVal === "number" ? priceVal : 0;
+    if (tab === "purchase") {
+      var costVal = readNumber("cost");
+      var costShow = typeof costVal === "number" ? costVal : 0;
+      box.hidden = false;
+      box.textContent = "";
+      var buyLeft = document.createElement("span");
+      buyLeft.textContent = t("kul") + " · " + plainNum(qty) + " × " + inr(price);
+      var buyRight = document.createElement("strong");
+      buyRight.textContent = inr(costShow);
+      box.appendChild(buyLeft);
+      box.appendChild(buyRight);
+      return;
+    }
     box.hidden = false;
     box.textContent = "";
     var left = document.createElement("span");
@@ -1837,16 +2361,20 @@
       return got;
     }
     if (tab === "purchase") {
-      return {
+      var purchase = {
         supplier: row.supplier_name,
         item: row.item_name,
         qty: Number(row.qty),
         cost: Number(row.cost),
         paid: String(row.paid).toLowerCase() === "baaki" ? "baaki" : "paid"
       };
+      if (row.rate != null && row.rate !== "" && isFinite(Number(row.rate))) purchase.rate = Number(row.rate);
+      return purchase;
     }
     if (tab === "payment") {
-      return { supplier: row.supplier_name, amount: Number(row.amount) };
+      var payment = { supplier: row.supplier_name, amount: Number(row.amount) };
+      if (row.against_id) payment.against_id = Number(row.against_id);
+      return payment;
     }
     if (tab === "sales" || tab === "returns") {
       var body = { item: row.item_name, qty: Number(row.qty) };
@@ -1910,20 +2438,24 @@
     }
     if (tab === "purchase") {
       var purchase = {
-        supplier: readText("supplier"),
-        item: readText("item"),
+        supplier: canonicalFrom(hub.supplierNames, readSupplier()),
+        item: canonicalItem(readItem()),
         paid: readText("paid") || "paid"
       };
       var buyQty = readNumber("qty");
       var buyCost = readNumber("cost");
+      var buyRate = readNumber("rate");
       if (buyQty !== undefined) purchase.qty = buyQty;
       if (buyCost !== undefined) purchase.cost = buyCost;
+      if (buyRate !== undefined) purchase.rate = buyRate;
       return purchase;
     }
     if (tab === "payment") {
-      var payment = { supplier: form && form.fixedSupplier ? form.fixedSupplier : "" };
+      var payment = { supplier: canonicalFrom(hub.supplierNames, readText("supplier")) };
       var payAmount = readNumber("amount");
+      var payAgainst = readText("against");
       if (payAmount !== undefined) payment.amount = payAmount;
+      if (payAgainst) payment.against_id = Number(payAgainst);
       return payment;
     }
     var expense = { category: readText("category") };
@@ -1966,6 +2498,7 @@
     stockReady = false;
     hub.customerNamesReady = false;
     hub.supplierNamesReady = false;
+    hub.itemLists = {};
     loadSummary();
     if (LEDGERS[currentTab]) loadLedger(currentTab, false);
     else if (currentTab === "udhaar" || currentTab === "purchases") loadParty(false);
@@ -1993,10 +2526,15 @@
     var jobs = [];
     if (tab === "sales" || tab === "returns" || tab === "udhaar-gave" || tab === "purchase") jobs.push(ensureStock());
     if (tab === "udhaar-gave" || tab === "udhaar-got") jobs.push(ensureCustomers());
-    if (tab === "purchase") jobs.push(ensureSuppliers());
+    if (tab === "purchase" || tab === "payment") jobs.push(ensureSuppliers());
     var ready = Promise.all(jobs).then(function () {
       var name = row && (row.customer_name || row.customer);
       if (tab === "udhaar-got" && name) return ensureCustomerDetail(name);
+      var supplierName = row && (row.supplier_name || row.supplier);
+      if (tab === "payment" && supplierName) return ensureSupplierDetail(supplierName);
+      if (tab === "purchase" && supplierName && !(row && row._newSupplier)) {
+        return ensureSupplierItems(supplierIdOf(supplierName));
+      }
       return null;
     });
     ready.then(function () {
@@ -2063,6 +2601,23 @@
     if (tab === "udhaar-gave" && !String(body.customer || "").trim()) {
       done();
       showAsk({ questionKey: "needCustomer" });
+      return;
+    }
+    if (tab === "purchase") {
+      var missing = "";
+      if (!String(body.supplier || "").trim()) missing = "needSupplier";
+      else if (!String(body.item || "").trim()) missing = "needItem";
+      else if (!(Number(body.qty) > 0)) missing = "needQty";
+      else if (!(Number(body.cost) > 0) && !(Number(body.rate) > 0)) missing = "needPrice";
+      if (missing) {
+        done();
+        showAsk({ questionKey: missing });
+        return;
+      }
+    }
+    if (tab === "payment" && !String(body.supplier || "").trim()) {
+      done();
+      showAsk({ questionKey: "needSupplierPick" });
       return;
     }
     var afterPost = function (data) {
@@ -2796,32 +3351,42 @@
 
   function heroSupplier(detail) {
     var dues = Number(detail.dues);
-    var total = (detail.purchases || []).reduce(function (sum, row) {
-      return sum + (Number(row.cost) || 0);
-    }, 0);
+    var owed = dues > 0.001 ? dues : 0;
     var hero = document.createElement("div");
     hero.className = "hero";
     var top = document.createElement("div");
     top.className = "hero-top";
     top.appendChild(avatar(detail.supplier.name, "sup", true));
+    var copy = document.createElement("div");
+    copy.className = "hero-copy";
     var name = document.createElement("div");
     name.className = "hero-name";
     name.textContent = detail.supplier.name;
-    top.appendChild(name);
+    var sub = document.createElement("div");
+    sub.className = "hero-sub";
+    sub.textContent = owed > 0 ? t("inkoDena") : t("hisaabBarabar");
+    var big = document.createElement("div");
+    big.className = "hero-bal";
+    big.style.color = owed > 0 ? "#B42318" : "#0B6B3A";
+    big.textContent = inr(owed);
+    copy.appendChild(name);
+    copy.appendChild(sub);
+    copy.appendChild(big);
+    if (Number(detail.advance) > 0.001) {
+      var extra = document.createElement("div");
+      extra.className = "hero-advance";
+      extra.textContent = t("advanceDiya") + " " + inr(detail.advance);
+      copy.appendChild(extra);
+    }
+    top.appendChild(copy);
     hero.appendChild(top);
-    var boxes = document.createElement("div");
-    boxes.className = "mini-stats";
-    var dueText = dues > 0 ? inr(detail.dues) : (dues === 0 ? t("zeroDue") : inr(detail.dues));
-    boxes.appendChild(miniCard(t("inkoDena"), dueText, dues > 0 ? "#B42318" : "#0B6B3A"));
-    boxes.appendChild(miniCard(t("kulKharid"), inr(total), "#141A2E"));
-    hero.appendChild(boxes);
     var actions = document.createElement("div");
     actions.className = "hero-actions";
-    actions.appendChild(outlineBtn(t("addBuy"), "purple", function () {
+    actions.appendChild(outlineBtn(t("addBuy"), "red", function () {
       openForm("purchase", { supplier_name: detail.supplier.name });
     }));
     actions.appendChild(outlineBtn(t("paymentDiya"), "green", function () {
-      openForm("payment", { supplier_name: detail.supplier.name, amount: detail.dues });
+      openForm("payment", { supplier_name: detail.supplier.name });
     }));
     hero.appendChild(actions);
     return hero;
@@ -2887,7 +3452,7 @@
     return ask;
   }
 
-  function gotLine(row) {
+  function gotLine(row, amountKey, oldKey) {
     if (confirmKey === row.table + ":" + row.id) return confirmBar(row);
     var fresh = rowFresh(row.table, row.id);
     var line = document.createElement("div");
@@ -2896,11 +3461,11 @@
     copy.className = "got-copy";
     var amount = document.createElement("span");
     amount.className = "got-amt";
-    amount.textContent = t("gotMile").replace("X", plainNum(row.amount));
+    amount.textContent = t(amountKey || "gotMile").replace("X", plainNum(row.amount));
     var note = document.createElement("span");
     note.className = "got-note";
     if (row.against_label) note.textContent = dayLabel(row.created_at) + " · " + row.against_label + " " + t("keLiye");
-    else note.textContent = "· " + t("apneAapOld");
+    else note.textContent = "· " + t(oldKey || "apneAapOld");
     copy.appendChild(amount);
     copy.appendChild(note);
     var tools = document.createElement("span");
@@ -2921,17 +3486,17 @@
     return line;
   }
 
-  function renderGotList(parent, rows) {
-    parent.appendChild(blockLabel("paiseKab"));
+  function renderGotList(parent, rows, titleKey, emptyKey, amountKey, oldKey) {
+    parent.appendChild(blockLabel(titleKey || "paiseKab"));
     var box = document.createElement("div");
     box.className = "got-list";
     if (!rows.length) {
       var empty = document.createElement("div");
       empty.className = "empty-row";
-      empty.textContent = t("noPaise");
+      empty.textContent = t(emptyKey || "noPaise");
       box.appendChild(empty);
     } else {
-      rows.forEach(function (row) { box.appendChild(gotLine(row)); });
+      rows.forEach(function (row) { box.appendChild(gotLine(row, amountKey, oldKey)); });
     }
     parent.appendChild(box);
   }
@@ -2942,7 +3507,6 @@
       return {
         placeholder: t("searchSupplier"),
         segs: buySegs(),
-        segFirst: true,
         chips: partyChips(),
         count: countText("countSupplier", hub.listTotal)
       };
@@ -2950,7 +3514,6 @@
     return {
       placeholder: t("searchBuy"),
       segs: buySegs(),
-      segFirst: true,
       dates: true,
       count: countText("countKharid", hub.listTotal)
     };
@@ -3054,6 +3617,124 @@
     return row;
   }
 
+  function buyButtons() {
+    var row = document.createElement("div");
+    row.className = "pair-actions";
+    var buy = document.createElement("button");
+    buy.type = "button";
+    buy.className = "red";
+    buy.textContent = t("addBuy");
+    buy.addEventListener("click", function () { openForm("purchase", null); });
+    var pay = document.createElement("button");
+    pay.type = "button";
+    pay.className = "green";
+    pay.textContent = t("payBig");
+    pay.addEventListener("click", function () { openForm("payment", null); });
+    row.appendChild(buy);
+    row.appendChild(pay);
+    return row;
+  }
+
+  function kharidStatus(row) {
+    var cash = String(row.paid).toLowerCase() === "paid" || row.status === "paid";
+    var baaki = Number(row.baaki);
+    var diya = Number(row.diya);
+    if (cash) return { key: "paid", color: "#0B6B3A", bg: "#DDF5E6" };
+    if (!(baaki > 0.001) || row.status === "pura") return { key: "puraDiya", color: "#0B6B3A", bg: "#DDF5E6" };
+    if (diya > 0.001 || row.status === "aadha") return { key: "aadhaDiya", color: "#7A5A00", bg: "#FFF1B8" };
+    return { key: "baakiWord", color: "#A61B1B", bg: "#FDE4E4" };
+  }
+
+  function paySupplier(row) {
+    sendJson("/api/supplier-payments", "POST", {
+      supplier: row.supplier_name,
+      amount: Number(row.baaki),
+      against_id: row.id
+    }).then(function (result) {
+      var data = result.data || {};
+      if (data.status === "saved") {
+        markNew(currentTab, data.id, data.table || "supplier_payments");
+        showUndo(data.message || t("savedFallback"), data.table, data.id);
+        refreshCurrent();
+        return;
+      }
+      if (data.question) showToast(data.question);
+      else showToast(null, "server");
+    }).catch(function () {
+      showToast(null, "server");
+    });
+  }
+
+  function kharidCard(row, withName) {
+    if (confirmKey === row.table + ":" + row.id) return confirmBar(row);
+    var baaki = Number(row.baaki);
+    var done = !(baaki > 0.001);
+    var card = document.createElement("article");
+    card.className = "u-card" + (done ? " done" : "") + (rowFresh("purchases", row.id) ? " is-new" : "");
+    var top = document.createElement("div");
+    top.className = "u-card-top";
+    var copy = document.createElement("div");
+    copy.className = "u-card-copy";
+    var title = document.createElement("div");
+    title.className = "u-card-title";
+    var itemBit = (row.item_name || "—") + " × " + plainNum(row.qty);
+    title.textContent = withName ? (row.supplier_name || "—") + " · " + itemBit : itemBit;
+    var sub = document.createElement("div");
+    sub.className = "u-card-sub";
+    var rate = row.rate != null ? row.rate : (Number(row.qty) ? Number(row.cost) / Number(row.qty) : null);
+    var cash = String(row.paid).toLowerCase() === "paid";
+    sub.textContent = dayLabel(row.created_at) + " · " + (rate == null || !isFinite(rate) ? "—" : inr(rate)) + " " + t("ekKa") + " · " + t(cash ? "usiWaqt" : "udhaarPe");
+    copy.appendChild(title);
+    copy.appendChild(sub);
+    var status = kharidStatus(row);
+    var pill = document.createElement("span");
+    pill.className = "u-pill";
+    pill.style.color = status.color;
+    pill.style.background = status.bg;
+    pill.textContent = t(status.key);
+    top.appendChild(copy);
+    top.appendChild(pill);
+    card.appendChild(top);
+    var boxes = document.createElement("div");
+    boxes.className = "u-boxes";
+    boxes.appendChild(uBox(t("kulKharid"), inr(row.cost)));
+    boxes.appendChild(uBox(t("diya"), inr(row.diya || 0), "#0B6B3A"));
+    boxes.appendChild(uBox(t("baakiWord"), inr(done ? 0 : row.baaki), done ? "#0B6B3A" : "#B42318"));
+    card.appendChild(boxes);
+    if (!done) {
+      var actions = document.createElement("div");
+      actions.className = "u-actions";
+      var pay = document.createElement("button");
+      pay.type = "button";
+      pay.className = "u-pay";
+      pay.textContent = t("paidGave").replace("X", inr(row.baaki));
+      pay.addEventListener("click", function () { paySupplier(row); });
+      var part = document.createElement("button");
+      part.type = "button";
+      part.className = "u-part";
+      part.textContent = t("thodaDiya");
+      part.addEventListener("click", function () {
+        openForm("payment", {
+          supplier_name: row.supplier_name,
+          against_id: row.id,
+          amount: numberText(row.baaki)
+        });
+      });
+      actions.appendChild(pay);
+      actions.appendChild(part);
+      card.appendChild(actions);
+    }
+    var tools = document.createElement("div");
+    tools.className = "u-tools";
+    tools.appendChild(iconButton(t("badlo"), "edit", pencilSvg, function () { editParty(row); }));
+    tools.appendChild(iconButton(t("hatao"), "del", binSvg, function () {
+      confirmKey = row.table + ":" + row.id;
+      renderParty();
+    }));
+    card.appendChild(tools);
+    return card;
+  }
+
   function renderUdhaar(root) {
     if (partyPage === "person") {
       root.appendChild(backButton("backCustomers", backList));
@@ -3133,41 +3814,63 @@
       if (!hub.personReady || !hub.supplierDetails[partyId]) return;
       var detail = hub.supplierDetails[partyId];
       root.appendChild(heroSupplier(detail));
-      root.appendChild(blockLabel("supHist"));
-      var rows = hub.personRows || [];
-      mountTable(root, BUY_HIST, rows, histCells);
-      if (hub.personMore) root.appendChild(moreButton(hub.personTotal, rows.length, function () { loadParty(true); }));
+      root.appendChild(sectionTitle(t("cardHeadBuy")));
+      var cards = document.createElement("div");
+      cards.className = "card-list";
+      var buys = hub.personRows || [];
+      if (!buys.length) {
+        var none = document.createElement("div");
+        none.className = "empty-row";
+        none.textContent = t("noKharid");
+        cards.appendChild(none);
+      } else {
+        buys.forEach(function (row) { cards.appendChild(kharidCard(row, false)); });
+      }
+      root.appendChild(cards);
+      if (hub.personMore) root.appendChild(moreButton(hub.personTotal, buys.length, function () { loadParty(true); }));
+      renderGotList(root, hub.personPays || [], "payKab", "noPayYet", "diyeAmt", "apneAapBuy");
       return;
     }
-    root.appendChild(partyHead(t("kharid"), function () { openForm("purchase", null); }));
-    var stats = document.createElement("div");
-    stats.className = "mini-stats";
-    stats.style.marginTop = "12px";
-    stats.appendChild(miniCard(t("aajKharid"), hub.purchaseTotal == null ? "—" : inr(hub.purchaseTotal), "#141A2E"));
-    stats.appendChild(miniCard(t("denaBaaki"), hub.duesTotal == null ? "—" : inr(hub.duesTotal), "#B42318"));
-    root.appendChild(stats);
+    root.appendChild(partyHead(t("kharid")));
+    root.appendChild(totalCard(t("supDueTotal"), hub.duesTotal == null ? "—" : inr(hub.duesTotal)));
+    root.appendChild(buyButtons());
     appendFinder(root, partyFinder());
     if (filters.buyView === "entries") {
-      var today = hub.purchases || [];
-      mountTable(root, BUY_TODAY, today, todayCells);
-      if (hub.listMore) root.appendChild(moreButton(hub.listTotal, today.length, function () { loadParty(true); }));
+      root.appendChild(sectionTitle(t("listKharid").replace("R", rangePhrase())));
+      var list = document.createElement("div");
+      list.className = "card-list";
+      var entries = hub.purchases || [];
+      if (!entries.length) {
+        var emptyCards = document.createElement("div");
+        emptyCards.className = "empty-row";
+        emptyCards.textContent = t("noKharid");
+        list.appendChild(emptyCards);
+      } else {
+        entries.forEach(function (row) { list.appendChild(kharidCard(row, true)); });
+      }
+      root.appendChild(list);
+      if (hub.listMore) root.appendChild(moreButton(hub.listTotal, entries.length, function () { loadParty(true); }));
       return;
     }
-    root.appendChild(sectionTitle(t("supList")));
+    root.appendChild(sectionTitle(t(filters.party === "baaki" ? "listOweSup" : "listAllSup")));
     var people = document.createElement("div");
     people.className = "people";
     var suppliers = hub.suppliers || [];
     if (!suppliers.length) {
       var empty = document.createElement("div");
       empty.className = "empty-row";
-      empty.textContent = t("empty");
+      empty.textContent = t("noSupplier");
       people.appendChild(empty);
     }
     suppliers.forEach(function (supplier) {
       var dues = Number(supplier.dues);
+      var sub = t("supLine")
+        .replace("N", String(supplier.pending_count || 0))
+        .replace("M", String(supplier.paid_count || 0))
+        .replace("D", supplier.last_date ? dayLabel(supplier.last_date) : "—");
       people.appendChild(personButton(
         supplier.name,
-        "",
+        sub,
         dues > 0.001 ? t("baakiWord") + " " + inr(supplier.dues) : t("sabPaid"),
         dues > 0.001 ? "#B42318" : "#0B6B3A",
         "sup",
@@ -3184,10 +3887,7 @@
     var focus = takeFinderFocus();
     root.textContent = "";
     if (hub.kind !== currentTab) {
-      root.appendChild(partyHead(
-        t(currentTab === "purchases" ? "kharid" : "udhaar"),
-        currentTab === "purchases" ? function () { openForm("purchase", null); } : null
-      ));
+      root.appendChild(partyHead(t(currentTab === "purchases" ? "kharid" : "udhaar")));
       return;
     }
     if (currentTab === "udhaar") renderUdhaar(root);
@@ -3262,19 +3962,16 @@
     var q = filters.q.trim();
     if (filters.buyView === "sups") {
       var offset = append ? (hub.suppliers || []).length : 0;
-      var jobs = [fetchJson("/api/suppliers" + queryString({
+      return fetchJson("/api/suppliers" + queryString({
         q: q, filter: filters.party, limit: 20, offset: offset
-      }))];
-      if (!append) jobs.push(sumTodayBuys());
-      return Promise.all(jobs).then(function (results) {
+      })).then(function (res) {
         if (token !== partyToken || currentTab !== "purchases" || partyPage !== "list") return;
-        if (!results[0].ok || !results[0].data) throw new Error("bad");
-        rememberSuppliers(results[0].data);
-        if (!append) hub.purchaseTotal = results[1];
+        if (!res.ok || !res.data) throw new Error("bad");
+        rememberSuppliers(res.data);
         hub.kind = "purchases";
-        hub.suppliers = append ? (hub.suppliers || []).concat(results[0].data.suppliers || []) : (results[0].data.suppliers || []);
-        hub.listTotal = results[0].data.total_count || 0;
-        hub.listMore = !!results[0].data.has_more;
+        hub.suppliers = append ? (hub.suppliers || []).concat(res.data.suppliers || []) : (res.data.suppliers || []);
+        hub.listTotal = res.data.total_count || 0;
+        hub.listMore = !!res.data.has_more;
         renderParty();
       }).catch(function () {
         if (token !== partyToken || currentTab !== "purchases") return;
@@ -3282,32 +3979,31 @@
       });
     }
     var start = append ? (hub.purchases || []).length : 0;
-    var entryJobs = [fetchJson("/api/purchases" + queryString({
+    var entryJobs = [fetchJson("/api/purchases/entries" + queryString({
       q: q, from: filters.from, to: filters.to, limit: 20, offset: start
     }))];
-    if (!append) {
-      entryJobs.push(sumTodayBuys());
-      entryJobs.push(fetchJson("/api/suppliers?filter=all&limit=1&offset=0"));
-    }
+    if (!append) entryJobs.push(fetchJson("/api/suppliers?filter=all&limit=1&offset=0"));
     return Promise.all(entryJobs).then(function (results) {
       if (token !== partyToken || currentTab !== "purchases" || partyPage !== "list") return;
       if (!results[0].ok || !results[0].data) throw new Error("bad");
-      var page = (results[0].data.purchases || []).map(function (row) {
+      var page = (results[0].data.entries || []).map(function (row) {
         return {
           id: row.id,
-          supplier_name: row.supplier_name,
-          item_name: row.item_name,
+          supplier_id: row.supplier_id,
+          supplier_name: row.supplier,
+          item_name: row.item,
           qty: row.qty,
+          rate: row.rate,
           cost: row.cost,
           paid: row.paid,
+          diya: row.diya,
+          baaki: row.baaki,
+          status: row.status,
           created_at: row.created_at,
           table: "purchases"
         };
       });
-      if (!append) {
-        hub.purchaseTotal = results[1];
-        if (results[2] && results[2].ok) rememberSuppliers(results[2].data);
-      }
+      if (!append && results[1] && results[1].ok) rememberSuppliers(results[1].data);
       hub.kind = "purchases";
       hub.purchases = append ? (hub.purchases || []).concat(page) : page;
       hub.listTotal = results[0].data.total_count || 0;
@@ -3338,11 +4034,42 @@
         hub.personPays = paymentsFromDetail(data);
       } else {
         hub.supplierDetails[id] = data;
-        var hist = historyRows(data);
-        hub.personRows = append ? (hub.personRows || []).concat(hist) : hist;
+        var allBuys = (data.purchases || []).map(function (row) {
+          return {
+            id: row.id,
+            table: "purchases",
+            supplier_name: data.supplier.name,
+            item_name: row.item_name,
+            qty: row.qty,
+            cost: row.cost,
+            rate: row.rate,
+            paid: row.paid,
+            diya: row.diya,
+            baaki: row.baaki,
+            status: row.status,
+            created_at: row.created_at
+          };
+        });
+        var shown = append ? Math.min(allBuys.length, (hub.personRows || []).length + 20) : Math.min(allBuys.length, 20);
+        hub.personRows = allBuys.slice(0, shown);
+        hub.personPays = (data.payments || []).map(function (row) {
+          return {
+            id: row.id,
+            table: "supplier_payments",
+            supplier_name: data.supplier.name,
+            amount: row.amount,
+            created_at: row.created_at,
+            against_id: row.against_id,
+            against_label: row.against_label
+          };
+        });
+        hub.personTotal = allBuys.length;
+        hub.personMore = hub.personRows.length < allBuys.length;
       }
-      hub.personTotal = data.total_count || 0;
-      hub.personMore = !!data.has_more;
+      if (tab === "udhaar") {
+        hub.personTotal = data.total_count || 0;
+        hub.personMore = !!data.has_more;
+      }
       hub.personReady = true;
       renderParty();
     }).catch(function () {
@@ -3402,21 +4129,13 @@
         against_id: readText("against")
       };
     }
-    if (tab === "purchase") {
-      return {
-        _draft: true,
-        supplier_name: readText("supplier"),
-        item_name: readText("item"),
-        qty: readText("qty"),
-        cost: readText("cost"),
-        paid: readText("paid") || "paid"
-      };
-    }
+    if (tab === "purchase") return purchaseDraft();
     if (tab === "payment") {
       return {
         _draft: true,
+        supplier_name: readText("supplier"),
         amount: readText("amount"),
-        supplier_name: form ? form.fixedSupplier : ""
+        against_id: readText("against")
       };
     }
     if (tab === "stock") {
