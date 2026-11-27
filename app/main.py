@@ -6,6 +6,8 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.db import get_conn, init_db, seed_if_empty
+
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR.parent / "data"
 INDEX_FILE = BASE_DIR / "static" / "index.html"
@@ -14,6 +16,8 @@ INDEX_FILE = BASE_DIR / "static" / "index.html"
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     DATA_DIR.mkdir(parents=True, exist_ok=True)
+    init_db()
+    seed_if_empty()
     yield
 
 
@@ -37,3 +41,23 @@ def index():
 @app.get("/api/health")
 def health():
     return {"status": "ok", "app": "Bolkar Khata", "ai_key": ai_key_status()}
+
+
+@app.get("/api/tables")
+def tables():
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT name FROM sqlite_master "
+            "WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
+            "ORDER BY rowid"
+        ).fetchall()
+        counts = {}
+        for row in rows:
+            name = row["name"]
+            counts[name] = conn.execute(
+                f'SELECT COUNT(*) AS n FROM "{name}"'
+            ).fetchone()["n"]
+        return counts
+    finally:
+        conn.close()
