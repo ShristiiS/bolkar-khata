@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -25,6 +25,16 @@ from app.calc import (
     supplier_dues,
 )
 from app.db import get_conn, init_db, now_ist, seed_if_empty
+from app.ledger import (
+    delete_ledger,
+    save_expense,
+    save_purchase,
+    save_return,
+    save_sale,
+    save_supplier_payment,
+    save_udhaar_gave,
+    save_udhaar_got,
+)
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR.parent / "data"
@@ -234,3 +244,70 @@ def returns(date: str | None = None):
         }
 
     return _query(read)
+
+
+def _write(fn):
+    conn = get_conn()
+    try:
+        conn.isolation_level = None
+        conn.execute("BEGIN IMMEDIATE")
+        result = fn(conn)
+        if isinstance(result, dict) and result.get("status") in ("saved", "deleted"):
+            conn.execute("COMMIT")
+        else:
+            conn.execute("ROLLBACK")
+        return result
+    except Exception:
+        try:
+            conn.execute("ROLLBACK")
+        except Exception:
+            pass
+        raise
+    finally:
+        conn.close()
+
+
+@app.post("/api/sales")
+def create_sale(body: dict = Body(...)):
+    return _write(lambda conn: save_sale(conn, body))
+
+
+@app.post("/api/udhaar/gave")
+def create_udhaar_gave(body: dict = Body(...)):
+    return _write(lambda conn: save_udhaar_gave(conn, body))
+
+
+@app.post("/api/udhaar/got")
+def create_udhaar_got(body: dict = Body(...)):
+    return _write(lambda conn: save_udhaar_got(conn, body))
+
+
+@app.post("/api/purchases")
+def create_purchase(body: dict = Body(...)):
+    return _write(lambda conn: save_purchase(conn, body))
+
+
+@app.post("/api/supplier-payments")
+def create_supplier_payment(body: dict = Body(...)):
+    return _write(lambda conn: save_supplier_payment(conn, body))
+
+
+@app.post("/api/expenses")
+def create_expense(body: dict = Body(...)):
+    return _write(lambda conn: save_expense(conn, body))
+
+
+@app.post("/api/returns")
+def create_return(body: dict = Body(...)):
+    return _write(lambda conn: save_return(conn, body))
+
+
+@app.delete("/api/{table}/{row_id}")
+def remove_ledger(table: str, row_id: int):
+    def run(conn):
+        result = delete_ledger(conn, table, row_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Not found")
+        return result
+
+    return _write(run)

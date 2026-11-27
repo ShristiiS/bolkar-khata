@@ -1,0 +1,644 @@
+from app.calc import money
+from app.db import now_ist
+
+DELETABLE = (
+    "sales",
+    "udhaar",
+    "purchases",
+    "supplier_payments",
+    "expenses",
+    "returns",
+)
+
+
+def _now() -> str:
+    return now_ist().strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def _num(value):
+    number = round(float(value), 4)
+    if number == int(number):
+        return int(number)
+    return number
+
+
+def _fmt(value) -> str:
+    number = _num(value)
+    return str(number)
+
+
+def _text(value) -> str | None:
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip()
+    return cleaned or None
+
+
+def _positive(value) -> float | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, str):
+        value = value.strip()
+        if not value:
+            return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if number != number or number in (float("inf"), float("-inf")) or number <= 0:
+        return None
+    return number
+
+
+def _provided(body: dict, key: str) -> bool:
+    if key not in body or body[key] is None:
+        return False
+    if isinstance(body[key], str) and not body[key].strip():
+        return False
+    return True
+
+
+def _ask(field: str, question: str) -> dict:
+    return {"status": "ask", "field": field, "question": question}
+
+
+def _unknown(field: str, name: str) -> dict:
+    return {
+        "status": "unknown",
+        "field": field,
+        "name": name,
+        "question": f"{name} list mein nahi hai.",
+    }
+
+
+def _not_enough(name: str, available, asked) -> dict:
+    have = _fmt(available)
+    need = _fmt(asked)
+    return {
+        "status": "not_enough_stock",
+        "item": name,
+        "available": _num(available),
+        "asked": _num(asked),
+        "question": f"Stock mein sirf {have} {name} hai, {need} nahi. {have} bechna hai?",
+    }
+
+
+def _saved(table: str, row_id: int, message: str, changes: list) -> dict:
+    return {
+        "status": "saved",
+        "table": table,
+        "id": row_id,
+        "message": message,
+        "changes": changes,
+    }
+
+
+def _deleted(table: str, row_id: int, message: str, changes: list) -> dict:
+    return {
+        "status": "deleted",
+        "table": table,
+        "id": row_id,
+        "message": message,
+        "changes": changes,
+    }
+
+
+def _blocked(question: str) -> dict:
+    return {"status": "blocked", "question": question}
+
+
+def _body(body) -> dict:
+    return body if isinstance(body, dict) else {}
+
+
+def _find(conn, table: str, name: str):
+    return conn.execute(
+        f"SELECT * FROM {table} WHERE LOWER(TRIM(name)) = LOWER(?)",
+        (name,),
+    ).fetchone()
+
+
+def _note(body: dict) -> str | None:
+    return _text(body.get("note"))
+
+
+def _apply_stock(conn, item_id: int, name: str, before, delta) -> dict:
+    after = round(float(before) + float(delta), 4)
+    if abs(after) < 1e-9:
+        after = 0.0
+    conn.execute("UPDATE items SET qty = ? WHERE id = ?", (after, item_id))
+    return {"what": "stock", "name": name, "from": _num(before), "to": _num(after)}
+
+
+def _short(stock, qty) -> bool:
+    return float(qty) > float(stock) + 1e-9
+
+
+def _mode(body: dict):
+    if not _provided(body, "mode"):
+        return "cash", None
+    if not isinstance(body.get("mode"), str):
+        return None, _ask("mode", "Cash ya UPI?")
+    mode = body["mode"].strip().lower()
+    if mode not in ("cash", "upi"):
+        return None, _ask("mode", "Cash ya UPI?")
+    return mode, None
+
+
+def _selling_price(body: dict, item):
+    question = f"{item['name']} ek ka bechne ka daam kitna?"
+    if _provided(body, "price"):
+        price = _positive(body.get("price"))
+        if price is None:
+            return None, False, _ask("sp", question)
+        return money(price), True, None
+    if item["sp"] is not None and float(item["sp"]) > 0:
+        return money(item["sp"]), False, None
+    return None, False, _ask("sp", question)
+
+
+def _cost_price(body: dict, item):
+    question = f"{item['name']} ek ka kharidne ka daam kitna?"
+    if _provided(body, "cp"):
+        cp = _positive(body.get("cp"))
+        if cp is None:
+            return None, False, _ask("cp", question)
+        return money(cp), True, None
+    if item["cp"] is not None and float(item["cp"]) > 0:
+        return money(item["cp"]), False, None
+    return None, False, _ask("cp", question)
+
+
+def _set_prices(conn, item_id: int, sp=None, cp=None):
+    if sp is None and cp is None:
+        return
+    sets = []
+    params = []
+    if sp is not None:
+        sets.append("sp = ?")
+        params.append(sp)
+    if cp is not None:
+        sets.append("cp = ?")
+        params.append(cp)
+    params.append(item_id)
+    conn.execute(f"UPDATE items SET {', '.join(sets)} WHERE id = ?", params)
+
+
+def _paid(body: dict):
+    if not _provided(body, "paid") or not isinstance(body.get("paid"), str):
+        return None
+    paid = body["paid"].strip().lower()
+    if paid not in ("paid", "baaki"):
+        return None
+    return paid
+
+
+def save_sale(conn, body) -> dict:
+    body = _body(body)
+    item_name = _text(body.get("item"))
+    if not item_name:
+        return _ask("item", "Kaunsa saaman?")
+    qty = _positive(body.get("qty"))
+    if qty is None:
+        return _ask("qty", f"Kitne {item_name}?")
+    item = _find(conn, "items", item_name)
+    if item is None:
+        return _unknown("item", item_name)
+    unit, set_sp, problem = _selling_price(body, item)
+    if problem:
+        return problem
+    cp, set_cp, problem = _cost_price(body, item)
+    if problem:
+        return problem
+    mode, problem = _mode(body)
+    if problem:
+        return problem
+    if _short(item["qty"], qty):
+        return _not_enough(item["name"], item["qty"], qty)
+
+    _set_prices(conn, item["id"], sp=unit if set_sp else None, cp=cp if set_cp else None)
+    change = _apply_stock(conn, item["id"], item["name"], item["qty"], -qty)
+    amount = money(unit * qty)
+    cur = conn.execute(
+        """
+        INSERT INTO sales (item_id, qty, amount, cp_at_sale, mode, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (item["id"], qty, amount, cp, mode, _now()),
+    )
+    return _saved(
+        "sales",
+        cur.lastrowid,
+        f"{_fmt(qty)} {item['name']} {mode} mein becha, {_fmt(amount)} rupaye.",
+        [change],
+    )
+
+
+def save_udhaar_gave(conn, body) -> dict:
+    body = _body(body)
+    customer_name = _text(body.get("customer"))
+    if not customer_name:
+        return _ask("customer", "Kiska udhaar?")
+    item_name = _text(body.get("item"))
+    if not item_name:
+        return _ask("item", "Kaunsa saaman?")
+    qty = _positive(body.get("qty"))
+    if qty is None:
+        return _ask("qty", f"Kitne {item_name}?")
+    item = _find(conn, "items", item_name)
+    if item is None:
+        return _unknown("item", item_name)
+    unit, set_sp, problem = _selling_price(body, item)
+    if problem:
+        return problem
+    cp, set_cp, problem = _cost_price(body, item)
+    if problem:
+        return problem
+    if _short(item["qty"], qty):
+        return _not_enough(item["name"], item["qty"], qty)
+
+    customer = _find(conn, "customers", customer_name)
+    if customer is None:
+        cur = conn.execute(
+            "INSERT INTO customers (name) VALUES (?)",
+            (customer_name,),
+        )
+        customer_id = cur.lastrowid
+        customer_name = customer_name
+    else:
+        customer_id = customer["id"]
+        customer_name = customer["name"]
+
+    _set_prices(conn, item["id"], sp=unit if set_sp else None, cp=cp if set_cp else None)
+    change = _apply_stock(conn, item["id"], item["name"], item["qty"], -qty)
+    amount = money(unit * qty)
+    cost = money(cp * qty)
+    cur = conn.execute(
+        """
+        INSERT INTO udhaar (
+          customer_id, type, item_id, qty, amount, cost, note, created_at
+        ) VALUES (?, 'gave', ?, ?, ?, ?, ?, ?)
+        """,
+        (customer_id, item["id"], qty, amount, cost, _note(body), _now()),
+    )
+    return _saved(
+        "udhaar",
+        cur.lastrowid,
+        f"{customer_name} ko {_fmt(qty)} {item['name']} udhaar diya, {_fmt(amount)} rupaye.",
+        [change],
+    )
+
+
+def save_udhaar_got(conn, body) -> dict:
+    body = _body(body)
+    customer_name = _text(body.get("customer"))
+    if not customer_name:
+        return _ask("customer", "Kiska udhaar?")
+    amount = _positive(body.get("amount"))
+    if amount is None:
+        return _ask("amount", "Kitne rupaye?")
+    customer = _find(conn, "customers", customer_name)
+    if customer is None:
+        return _unknown("customer", customer_name)
+    amount = money(amount)
+    cur = conn.execute(
+        """
+        INSERT INTO udhaar (customer_id, type, amount, cost, note, created_at)
+        VALUES (?, 'got', ?, 0, ?, ?)
+        """,
+        (customer["id"], amount, _note(body), _now()),
+    )
+    return _saved(
+        "udhaar",
+        cur.lastrowid,
+        f"{customer['name']} se {_fmt(amount)} rupaye mile.",
+        [],
+    )
+
+
+def _purchase_cost(body: dict, item, qty: float, item_name: str):
+    question = f"{item_name} ek ka kharidne ka daam kitna?"
+    if _provided(body, "cost"):
+        cost = _positive(body.get("cost"))
+        if cost is None:
+            return None, None, _ask("cp", question)
+        total = money(cost)
+        return total, money(total / qty), None
+    if _provided(body, "price"):
+        price = _positive(body.get("price"))
+        if price is None:
+            return None, None, _ask("cp", question)
+        unit = money(price)
+        return money(unit * qty), unit, None
+    if _provided(body, "cp"):
+        unit = _positive(body.get("cp"))
+        if unit is None:
+            return None, None, _ask("cp", question)
+        unit = money(unit)
+        return money(unit * qty), unit, None
+    if item is not None and item["cp"] is not None and float(item["cp"]) > 0:
+        unit = money(item["cp"])
+        return money(unit * qty), unit, None
+    return None, None, _ask("cp", question)
+
+
+def save_purchase(conn, body) -> dict:
+    body = _body(body)
+    supplier_name = _text(body.get("supplier"))
+    if not supplier_name:
+        return _ask("supplier", "Kis supplier se?")
+    item_name = _text(body.get("item"))
+    if not item_name:
+        return _ask("item", "Kaunsa saaman?")
+    qty = _positive(body.get("qty"))
+    if qty is None:
+        return _ask("qty", f"Kitne {item_name}?")
+    paid = _paid(body)
+    if paid is None:
+        return _ask("paid", "Paise de diye ya baaki?")
+    item = _find(conn, "items", item_name)
+    label = item["name"] if item is not None else item_name
+    total, unit_cp, problem = _purchase_cost(body, item, qty, label)
+    if problem:
+        return problem
+
+    supplier = _find(conn, "suppliers", supplier_name)
+    if supplier is None:
+        cur = conn.execute(
+            "INSERT INTO suppliers (name) VALUES (?)",
+            (supplier_name,),
+        )
+        supplier_id = cur.lastrowid
+    else:
+        supplier_id = supplier["id"]
+        supplier_name = supplier["name"]
+
+    if item is None:
+        cur = conn.execute(
+            "INSERT INTO items (name, qty) VALUES (?, 0)",
+            (item_name,),
+        )
+        item_id = cur.lastrowid
+        before = 0
+        stored_name = item_name
+    else:
+        item_id = item["id"]
+        before = item["qty"]
+        stored_name = item["name"]
+
+    conn.execute("UPDATE items SET cp = ? WHERE id = ?", (unit_cp, item_id))
+    change = _apply_stock(conn, item_id, stored_name, before, qty)
+    cur = conn.execute(
+        """
+        INSERT INTO purchases (supplier_id, item_id, qty, cost, paid, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (supplier_id, item_id, qty, total, paid, _now()),
+    )
+    return _saved(
+        "purchases",
+        cur.lastrowid,
+        f"{supplier_name} se {_fmt(qty)} {stored_name} kharida, {_fmt(total)} rupaye, {paid}.",
+        [change],
+    )
+
+
+def save_supplier_payment(conn, body) -> dict:
+    body = _body(body)
+    supplier_name = _text(body.get("supplier"))
+    if not supplier_name:
+        return _ask("supplier", "Kis supplier se?")
+    amount = _positive(body.get("amount"))
+    if amount is None:
+        return _ask("amount", "Kitne rupaye?")
+    supplier = _find(conn, "suppliers", supplier_name)
+    if supplier is None:
+        return _unknown("supplier", supplier_name)
+    amount = money(amount)
+    cur = conn.execute(
+        """
+        INSERT INTO supplier_payments (supplier_id, amount, note, created_at)
+        VALUES (?, ?, ?, ?)
+        """,
+        (supplier["id"], amount, _note(body), _now()),
+    )
+    return _saved(
+        "supplier_payments",
+        cur.lastrowid,
+        f"{supplier['name']} ko {_fmt(amount)} rupaye diye.",
+        [],
+    )
+
+
+def save_expense(conn, body) -> dict:
+    body = _body(body)
+    category = _text(body.get("category"))
+    if not category:
+        return _ask("category", "Kis cheez ka kharcha?")
+    amount = _positive(body.get("amount"))
+    if amount is None:
+        return _ask("amount", "Kitne rupaye?")
+    amount = money(amount)
+    cur = conn.execute(
+        """
+        INSERT INTO expenses (category, amount, note, created_at)
+        VALUES (?, ?, ?, ?)
+        """,
+        (category, amount, _note(body), _now()),
+    )
+    return _saved(
+        "expenses",
+        cur.lastrowid,
+        f"{category} ka kharcha {_fmt(amount)} rupaye.",
+        [],
+    )
+
+
+def save_return(conn, body) -> dict:
+    body = _body(body)
+    item_name = _text(body.get("item"))
+    if not item_name:
+        return _ask("item", "Kaunsa saaman?")
+    qty = _positive(body.get("qty"))
+    if qty is None:
+        return _ask("qty", f"Kitne {item_name}?")
+    item = _find(conn, "items", item_name)
+    if item is None:
+        return _unknown("item", item_name)
+    unit, set_sp, problem = _selling_price(body, item)
+    if problem:
+        return problem
+    cp, set_cp, problem = _cost_price(body, item)
+    if problem:
+        return problem
+
+    _set_prices(conn, item["id"], sp=unit if set_sp else None, cp=cp if set_cp else None)
+    change = _apply_stock(conn, item["id"], item["name"], item["qty"], qty)
+    amount = money(unit * qty)
+    cost = money(cp * qty)
+    cur = conn.execute(
+        """
+        INSERT INTO returns (item_id, qty, amount, cost, note, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (item["id"], qty, amount, cost, _note(body), _now()),
+    )
+    return _saved(
+        "returns",
+        cur.lastrowid,
+        f"{_fmt(qty)} {item['name']} wapas aaya, {_fmt(amount)} rupaye.",
+        [change],
+    )
+
+
+def _delete_sale(conn, row_id: int):
+    row = conn.execute(
+        """
+        SELECT s.qty, i.id AS item_id, i.name AS item_name, i.qty AS stock
+        FROM sales s
+        JOIN items i ON i.id = s.item_id
+        WHERE s.id = ?
+        """,
+        (row_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    change = _apply_stock(conn, row["item_id"], row["item_name"], row["stock"], row["qty"])
+    conn.execute("DELETE FROM sales WHERE id = ?", (row_id,))
+    return _deleted(
+        "sales",
+        row_id,
+        f"Sale hata di, {_fmt(row['qty'])} {row['item_name']} stock mein wapas.",
+        [change],
+    )
+
+
+def _delete_udhaar(conn, row_id: int):
+    row = conn.execute(
+        """
+        SELECT u.type, u.qty, u.amount, u.item_id,
+               c.name AS customer_name, i.name AS item_name, i.qty AS stock
+        FROM udhaar u
+        JOIN customers c ON c.id = u.customer_id
+        LEFT JOIN items i ON i.id = u.item_id
+        WHERE u.id = ?
+        """,
+        (row_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    if row["type"] == "gave" and row["item_id"] is not None and row["qty"]:
+        change = _apply_stock(
+            conn, row["item_id"], row["item_name"], row["stock"], row["qty"]
+        )
+        message = (
+            f"Udhaar hata diya, {_fmt(row['qty'])} {row['item_name']} stock mein wapas."
+        )
+        changes = [change]
+    else:
+        message = f"{row['customer_name']} ka {_fmt(row['amount'])} rupaye udhaar hata diya."
+        changes = []
+    conn.execute("DELETE FROM udhaar WHERE id = ?", (row_id,))
+    return _deleted("udhaar", row_id, message, changes)
+
+
+def _delete_purchase(conn, row_id: int):
+    row = conn.execute(
+        """
+        SELECT p.qty, i.id AS item_id, i.name AS item_name, i.qty AS stock
+        FROM purchases p
+        JOIN items i ON i.id = p.item_id
+        WHERE p.id = ?
+        """,
+        (row_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    if float(row["stock"]) + 1e-9 < float(row["qty"]):
+        return _blocked("Ye maal bik chuka hai, purchase delete nahi ho sakti.")
+    change = _apply_stock(conn, row["item_id"], row["item_name"], row["stock"], -float(row["qty"]))
+    conn.execute("DELETE FROM purchases WHERE id = ?", (row_id,))
+    return _deleted(
+        "purchases",
+        row_id,
+        f"Purchase hata di, {_fmt(row['qty'])} {row['item_name']} stock se kam.",
+        [change],
+    )
+
+
+def _delete_return(conn, row_id: int):
+    row = conn.execute(
+        """
+        SELECT r.qty, i.id AS item_id, i.name AS item_name, i.qty AS stock
+        FROM returns r
+        JOIN items i ON i.id = r.item_id
+        WHERE r.id = ?
+        """,
+        (row_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    if float(row["stock"]) + 1e-9 < float(row["qty"]):
+        return _blocked("Ye maal bik chuka hai, return delete nahi ho sakti.")
+    change = _apply_stock(conn, row["item_id"], row["item_name"], row["stock"], -float(row["qty"]))
+    conn.execute("DELETE FROM returns WHERE id = ?", (row_id,))
+    return _deleted(
+        "returns",
+        row_id,
+        f"Return hata diya, {_fmt(row['qty'])} {row['item_name']} stock se kam.",
+        [change],
+    )
+
+
+def _delete_supplier_payment(conn, row_id: int):
+    row = conn.execute(
+        """
+        SELECT p.amount, s.name AS supplier_name
+        FROM supplier_payments p
+        JOIN suppliers s ON s.id = p.supplier_id
+        WHERE p.id = ?
+        """,
+        (row_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    conn.execute("DELETE FROM supplier_payments WHERE id = ?", (row_id,))
+    return _deleted(
+        "supplier_payments",
+        row_id,
+        f"{row['supplier_name']} ka {_fmt(row['amount'])} rupaye payment hata diya.",
+        [],
+    )
+
+
+def _delete_expense(conn, row_id: int):
+    row = conn.execute(
+        "SELECT category, amount FROM expenses WHERE id = ?",
+        (row_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    conn.execute("DELETE FROM expenses WHERE id = ?", (row_id,))
+    return _deleted(
+        "expenses",
+        row_id,
+        f"{row['category']} ka {_fmt(row['amount'])} rupaye kharcha hata diya.",
+        [],
+    )
+
+
+_DELETE = {
+    "sales": _delete_sale,
+    "udhaar": _delete_udhaar,
+    "purchases": _delete_purchase,
+    "supplier_payments": _delete_supplier_payment,
+    "expenses": _delete_expense,
+    "returns": _delete_return,
+}
+
+
+def delete_ledger(conn, table: str, row_id: int):
+    handler = _DELETE.get(table)
+    if handler is None:
+        return None
+    return handler(conn, row_id)
