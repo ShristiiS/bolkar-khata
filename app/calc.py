@@ -391,12 +391,22 @@ def munafa_today(conn) -> dict:
     udhaar_profit = 0.0
     for row in got_rows:
         udhaar_profit += row["amount"] * _margin_ratio(conn, row["customer_id"])
+    returns_row = conn.execute(
+        f"""
+        SELECT COALESCE(SUM(amount - cost), 0) AS loss
+        FROM returns
+        WHERE {_day_clause()}
+        """,
+        (day,),
+    ).fetchone()
     sales_profit = money(sales_row["profit"])
     udhaar_profit = money(udhaar_profit)
     expenses = expenses_today(conn)
+    returns_loss = money(returns_row["loss"])
     return {
         "sales_profit": sales_profit,
         "udhaar_profit": udhaar_profit,
         "expenses": expenses,
-        "munafa": money(sales_profit + udhaar_profit - expenses),
+        "returns_loss": returns_loss,
+        "munafa": money(sales_profit + udhaar_profit - expenses - returns_loss),
     }

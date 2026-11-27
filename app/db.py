@@ -88,16 +88,24 @@ def seed_if_empty() -> None:
             )
 
         udhaar = [
-            ("Gupta ji", "gave", 280, 230, "Saaman", at(yesterday, 18, 30)),
-            ("Sunita didi", "gave", 220, 180, "Doodh", at(yesterday, 19, 0)),
+            ("Gupta ji", "gave", "Atta 5kg", 1, 240, 200, at(yesterday, 18, 30)),
+            ("Sunita didi", "gave", "Doodh (Amul 500ml)", 6, 180, 150, at(yesterday, 19, 0)),
         ]
-        for name, kind, amount, cost, note, created_at in udhaar:
+        for name, kind, item_name, qty, amount, cost, created_at in udhaar:
             conn.execute(
                 """
-                INSERT INTO udhaar (customer_id, type, amount, cost, note, created_at)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO udhaar (customer_id, type, item_id, qty, amount, cost, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
-                (customer_ids[name], kind, amount, cost, note, created_at),
+                (
+                    customer_ids[name],
+                    kind,
+                    item_ids[item_name],
+                    qty,
+                    amount,
+                    cost,
+                    created_at,
+                ),
             )
 
         conn.execute(

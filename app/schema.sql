@@ -42,6 +42,8 @@ CREATE TABLE IF NOT EXISTS udhaar (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   customer_id  INTEGER NOT NULL REFERENCES customers(id),
   type         TEXT    NOT NULL CHECK (type IN ('gave','got')),
+  item_id      INTEGER REFERENCES items(id),
+  qty          REAL,
   amount       REAL    NOT NULL,
   cost         REAL    NOT NULL DEFAULT 0,
   note         TEXT,
@@ -75,5 +77,16 @@ CREATE TABLE IF NOT EXISTS expenses (
   amount      REAL NOT NULL,
   note        TEXT,
   created_at  TEXT NOT NULL,
+  entry_id    INTEGER REFERENCES entries(id)
+);
+
+CREATE TABLE IF NOT EXISTS returns (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  item_id     INTEGER NOT NULL REFERENCES items(id),
+  qty         REAL    NOT NULL,
+  amount      REAL    NOT NULL,
+  cost        REAL    NOT NULL DEFAULT 0,
+  note        TEXT,
+  created_at  TEXT    NOT NULL,
   entry_id    INTEGER REFERENCES entries(id)
 );

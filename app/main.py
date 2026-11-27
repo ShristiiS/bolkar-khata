@@ -14,6 +14,7 @@ from app.calc import (
     expenses_list,
     expenses_today,
     low_stock,
+    money,
     munafa_today,
     purchases_list,
     sales_for_date,
@@ -146,6 +147,20 @@ def udhaar_customer(customer_id: int):
         detail = customer_detail(conn, customer_id)
         if detail is None:
             raise HTTPException(status_code=404, detail="Customer not found")
+        extras = conn.execute(
+            """
+            SELECT u.id, i.name AS item_name, u.qty
+            FROM udhaar u
+            LEFT JOIN items i ON i.id = u.item_id
+            WHERE u.customer_id = ?
+            """,
+            (customer_id,),
+        ).fetchall()
+        by_id = {row["id"]: row for row in extras}
+        for item in detail["rows"]:
+            extra = by_id[item["id"]]
+            item["item_name"] = extra["item_name"]
+            item["qty"] = extra["qty"]
         return detail
 
     return _query(read)
@@ -182,6 +197,40 @@ def expenses(date: str | None = None):
             "date": day,
             "expenses": expenses_list(conn, day),
             "total": expenses_for_date(conn, day),
+        }
+
+    return _query(read)
+
+
+@app.get("/api/returns")
+def returns(date: str | None = None):
+    day = _day(date)
+
+    def read(conn):
+        rows = conn.execute(
+            """
+            SELECT r.id, i.name AS item_name, r.qty, r.amount, r.created_at
+            FROM returns r
+            JOIN items i ON i.id = r.item_id
+            WHERE r.created_at LIKE ? || '%'
+            ORDER BY r.created_at DESC, r.id DESC
+            """,
+            (day,),
+        ).fetchall()
+        listed = [
+            {
+                "id": row["id"],
+                "item_name": row["item_name"],
+                "qty": row["qty"],
+                "amount": money(row["amount"]),
+                "created_at": row["created_at"],
+            }
+            for row in rows
+        ]
+        return {
+            "date": day,
+            "returns": listed,
+            "total": money(sum(row["amount"] for row in listed)),
         }
 
     return _query(read)
