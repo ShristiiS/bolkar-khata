@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bolkar Khata</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Inter, sans-serif;
+      background: #ffffff;
+      color: #141A2E;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+    }
+    main {
+      width: 100%;
+      max-width: 390px;
+      padding: 32px 20px;
+    }
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 600;
+    }
+    .running {
+      margin-top: 8px;
+      color: #0F7B45;
+    }
+    .ai-key {
+      margin-top: 16px;
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Bolkar Khata</h1>
+    <p class="running">App chal raha hai</p>
+    <p class="ai-key" id="ai-key">AI key: …</p>
+  </main>
+  <script>
+    fetch("/api/health")
+      .then(function (response) { return response.json(); })
+      .then(function (data) {
+        document.getElementById("ai-key").textContent = "AI key: " + data.ai_key;
+      })
+      .catch(function () {
+        document.getElementById("ai-key").textContent = "AI key: unavailable";
+      });
+  </script>
+</body>
+</html>
