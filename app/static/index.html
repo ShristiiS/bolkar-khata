@@ -1,56 +1,116 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="hi">
 <head>
-  <meta charset="UTF-8">
+  <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bolkar Khata</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: Inter, sans-serif;
-      background: #ffffff;
-      color: #141A2E;
-      min-height: 100vh;
-      display: flex;
-      justify-content: center;
-    }
-    main {
-      width: 100%;
-      max-width: 390px;
-      padding: 32px 20px;
-    }
-    h1 {
-      font-size: 1.5rem;
-      font-weight: 600;
-    }
-    .running {
-      margin-top: 8px;
-      color: #0F7B45;
-    }
-    .ai-key {
-      margin-top: 16px;
-      font-size: 0.85rem;
-    }
-  </style>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-  <main>
-    <h1>Bolkar Khata</h1>
-    <p class="running">App chal raha hai</p>
-    <p class="ai-key" id="ai-key">AI key: …</p>
-  </main>
-  <script>
-    fetch("/api/health")
-      .then(function (response) { return response.json(); })
-      .then(function (data) {
-        document.getElementById("ai-key").textContent = "AI key: " + data.ai_key;
-      })
-      .catch(function () {
-        document.getElementById("ai-key").textContent = "AI key: unavailable";
-      });
-  </script>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <h1>Bolkar Khata</h1>
+        <p>Meri Dukaan · Aaj</p>
+      </div>
+      <button type="button" id="hisaab" class="hisaab">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7"></path><path d="M18.5 5.5a9 9 0 0 1 0 13"></path></svg>
+        Hisaab
+      </button>
+    </header>
+
+    <div id="home" class="home">
+      <section class="stats" aria-label="Aaj ka hisaab">
+        <div class="stat">
+          <span class="stat-icon bikri">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-6 4 4 6-7"></path><path d="M14 8h6v6"></path></svg>
+          </span>
+          <span id="tile-bikri" class="stat-value bikri">—</span>
+          <span class="stat-label">Bikri</span>
+        </div>
+        <div class="stat">
+          <span class="stat-icon munafa">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12"></path><path d="M6 9h12"></path><path d="M9 4c6 0 6 9 0 9H6l8 7"></path></svg>
+          </span>
+          <span id="tile-munafa" class="stat-value munafa">—</span>
+          <span class="stat-label">Munafa</span>
+        </div>
+        <div class="stat">
+          <span class="stat-icon udhaar">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20a6.5 6.5 0 0 1 13 0"></path><path d="M16 4.5a3.5 3.5 0 0 1 0 7"></path><path d="M18 14.5a6.5 6.5 0 0 1 3.5 5.5"></path></svg>
+          </span>
+          <span id="tile-udhaar" class="stat-value udhaar">—</span>
+          <span class="stat-label">Udhaar</span>
+        </div>
+        <div class="stat">
+          <span class="stat-icon kharcha">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"></path><path d="M9 7h6"></path><path d="M9 11h6"></path><path d="M9 15h4"></path></svg>
+          </span>
+          <span id="tile-kharcha" class="stat-value kharcha">—</span>
+          <span class="stat-label">Kharcha</span>
+        </div>
+        <div class="stat">
+          <span class="stat-icon low">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"></path><path d="M12 10v5"></path><path d="M12 18v.5"></path></svg>
+          </span>
+          <span id="tile-low" class="stat-value low">—</span>
+          <span class="stat-label">Kam stock</span>
+        </div>
+      </section>
+
+      <div class="chat" id="chat">
+        <div id="chat-list" class="chat-list"></div>
+      </div>
+
+      <div class="mic-bar">
+        <button type="button" id="mic" class="mic" aria-label="Mic dabao aur bolo">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><path d="M12 18v3"></path></svg>
+        </button>
+        <div class="mic-hint">Mic dabaiye aur boliye</div>
+      </div>
+    </div>
+
+    <section id="later" class="later" hidden>
+      <h2 id="later-title">Stock</h2>
+      <p>Ye screen agle step mein banegi</p>
+    </section>
+
+    <nav class="nav" aria-label="Mukhya">
+      <button type="button" data-tab="home" class="active" aria-current="page">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><path d="M12 18v3"></path></svg>
+        Bolo
+      </button>
+      <button type="button" data-tab="stock">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4-9-4z"></path><path d="M3 7v10l9 4 9-4V7"></path></svg>
+        Stock
+      </button>
+      <button type="button" data-tab="sales">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-6 4 4 6-7"></path><path d="M14 8h6v6"></path></svg>
+        Bikri
+      </button>
+      <button type="button" data-tab="returns">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"></path><path d="M4 9h10a6 6 0 0 1 0 12h-3"></path></svg>
+        Wapas
+      </button>
+      <button type="button" data-tab="udhaar">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20a6.5 6.5 0 0 1 13 0"></path><path d="M16 4.5a3.5 3.5 0 0 1 0 7"></path><path d="M18 14.5a6.5 6.5 0 0 1 3.5 5.5"></path></svg>
+        Udhaar
+      </button>
+      <button type="button" data-tab="purchases">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5"></circle><circle cx="18" cy="20" r="1.5"></circle><path d="M2 3h3l2.5 12h11L21 7H6"></path></svg>
+        Kharid
+      </button>
+      <button type="button" data-tab="expenses">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"></path><path d="M9 7h6"></path><path d="M9 11h6"></path><path d="M9 15h4"></path></svg>
+        Kharcha
+      </button>
+    </nav>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+  <script src="/static/app.js"></script>
 </body>
 </html>
