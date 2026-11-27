@@ -1,4 +1,4 @@
-from app.calc import money
+from app.calc import customer_detail, money, udhaar_move_label
 from app.db import now_ist
 
 DELETABLE = (
@@ -289,6 +289,25 @@ def save_udhaar_gave(conn, body) -> dict:
     )
 
 
+def _against_id(body: dict):
+    if not _provided(body, "against_id"):
+        return None, None
+    raw = body.get("against_id")
+    if isinstance(raw, str):
+        raw = raw.strip()
+        if not raw:
+            return None, None
+    if isinstance(raw, bool) or (isinstance(raw, float) and not raw.is_integer()):
+        return None, _ask("against_id", "Ye udhaar is customer ka nahi hai.")
+    try:
+        number = int(raw)
+    except (TypeError, ValueError):
+        return None, _ask("against_id", "Ye udhaar is customer ka nahi hai.")
+    if number <= 0:
+        return None, _ask("against_id", "Ye udhaar is customer ka nahi hai.")
+    return number, None
+
+
 def save_udhaar_got(conn, body) -> dict:
     body = _body(body)
     customer_name = _text(body.get("customer"))
@@ -301,19 +320,61 @@ def save_udhaar_got(conn, body) -> dict:
     if customer is None:
         return _unknown("customer", customer_name)
     amount = money(amount)
+    before = customer_detail(conn, customer["id"])
+    against_id, problem = _against_id(body)
+    if problem:
+        return problem
+    if against_id is not None:
+        match = None
+        for row in before["rows"]:
+            if row["id"] == against_id:
+                match = row
+                break
+        if match is None:
+            return _ask("against_id", "Ye udhaar is customer ka nahi hai.")
+        if amount > float(match["baaki"]) + 1e-9:
+            return _ask("amount", f"Is udhaar mein sirf ₹{_fmt(match['baaki'])} baaki hai.")
+    else:
+        total_baaki = money(sum(row["baaki"] for row in before["rows"]))
+        if amount > float(total_baaki) + 1e-9:
+            return _ask("amount", f"{customer['name']} ka kul baaki sirf ₹{_fmt(total_baaki)} hai.")
     cur = conn.execute(
         """
-        INSERT INTO udhaar (customer_id, type, amount, cost, note, created_at)
-        VALUES (?, 'got', ?, 0, ?, ?)
+        INSERT INTO udhaar (customer_id, type, amount, cost, note, created_at, against_id)
+        VALUES (?, 'got', ?, 0, ?, ?, ?)
         """,
-        (customer["id"], amount, _note(body), _now()),
+        (customer["id"], amount, _note(body), _now(), against_id),
     )
-    return _saved(
-        "udhaar",
-        cur.lastrowid,
-        f"{customer['name']} se {_fmt(amount)} rupaye mile.",
-        [],
-    )
+    after = customer_detail(conn, customer["id"])
+    before_by = {row["id"]: row for row in before["rows"]}
+    changes = []
+    parts = []
+    moved = sorted(after["rows"], key=lambda row: (row.get("created_at") or "", row["id"]))
+    for row in moved:
+        old = before_by.get(row["id"])
+        old_status = old["status"] if old else None
+        old_mila = old["mila"] if old else 0
+        if old_status != row["status"]:
+            changes.append({
+                "what": "udhaar",
+                "id": row["id"],
+                "name": udhaar_move_label(row.get("item_name"), row.get("created_at")),
+                "from": old_status,
+                "to": row["status"],
+            })
+        delta = money(row["mila"] - old_mila)
+        if delta > 0:
+            label = udhaar_move_label(row.get("item_name"), row.get("created_at"))
+            if row["status"] == "pura":
+                parts.append(f"{label} pura mila")
+            else:
+                parts.append(f"{label} ₹{_fmt(delta)} mila")
+    message = f"{customer['name']} se ₹{_fmt(amount)} mile"
+    if parts:
+        message += ": " + ", ".join(parts) + "."
+    else:
+        message += "."
+    return _saved("udhaar", cur.lastrowid, message, changes)
 
 
 def _purchase_cost(body: dict, item, qty: float, item_name: str):
@@ -538,6 +599,11 @@ def _delete_udhaar(conn, row_id: int):
     else:
         message = f"{row['customer_name']} ka {_fmt(row['amount'])} rupaye udhaar hata diya."
         changes = []
+    if row["type"] == "gave":
+        conn.execute(
+            "UPDATE udhaar SET against_id = NULL WHERE against_id = ?",
+            (row_id,),
+        )
     conn.execute("DELETE FROM udhaar WHERE id = ?", (row_id,))
     return _deleted("udhaar", row_id, message, changes)
 

@@ -1,28 +1,30 @@
 import os
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from fastapi import Body, FastAPI, HTTPException
+from fastapi import Body, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.calc import (
     customer_balances,
     customer_detail,
-    expenses_for_date,
     expenses_list,
     expenses_today,
     low_stock,
     money,
     munafa_today,
+    page_rows,
     purchases_list,
-    sales_for_date,
+    returns_list,
     sales_list,
     sales_today,
+    sales_totals,
     stock_list,
     supplier_detail,
     supplier_dues,
+    udhaar_entries,
 )
 from app.db import get_conn, init_db, now_ist, seed_if_empty
 from app.ledger import (
@@ -103,6 +105,96 @@ def _day(date: str | None) -> str:
     return parsed.strftime("%Y-%m-%d")
 
 
+def _text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    text = value.strip()
+    return text or None
+
+
+def _choice(value: str | None, allowed: set, message: str) -> str | None:
+    text = _text(value)
+    if text is None:
+        return None
+    if text not in allowed:
+        raise HTTPException(status_code=422, detail=message)
+    return text
+
+
+def _paging(limit: int | None, offset: int | None, engaged: bool):
+    if limit is None and offset is None and not engaged:
+        return None, 0
+    if limit is None:
+        limit = 20
+    if offset is None:
+        offset = 0
+    if limit < 0 or offset < 0:
+        raise HTTPException(status_code=422, detail="limit and offset must be 0 or more")
+    return limit, offset
+
+
+def _span(range_name: str | None):
+    name = _text(range_name)
+    if name is None or name == "sab":
+        return ("all",), name
+    today = now_ist().date()
+    if name == "aaj":
+        start = today
+    elif name == "hafta":
+        start = today - timedelta(days=6)
+    elif name == "mahina":
+        start = today - timedelta(days=29)
+    else:
+        raise HTTPException(
+            status_code=422,
+            detail="range must be aaj, hafta, mahina, or sab",
+        )
+    return ("span", start.isoformat(), today.isoformat()), name
+
+
+def _window(range_name: str | None, date: str | None):
+    if _text(range_name) is None:
+        return ("day", _day(date)), None
+    return _span(range_name)
+
+
+def _iso_day(value: str | None, label: str):
+    text = _text(value)
+    if text is None:
+        return None
+    try:
+        parsed = datetime.strptime(text, "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(status_code=422, detail=f"{label} must be YYYY-MM-DD")
+    return parsed.strftime("%Y-%m-%d")
+
+
+def _from_to(from_day: str | None, to_day: str | None):
+    start = _iso_day(from_day, "from")
+    end = _iso_day(to_day, "to")
+    if start is None and end is None:
+        return None
+    if start is None or end is None:
+        raise HTTPException(status_code=422, detail="from and to must both be YYYY-MM-DD")
+    if start > end:
+        raise HTTPException(status_code=422, detail="from must be on or before to")
+    return ("span", start, end)
+
+
+def _dated(window, range_name, **payload):
+    span = payload.pop("_span", None)
+    body = {}
+    if span is not None:
+        body["from"] = span[1]
+        body["to"] = span[2]
+    elif range_name is None:
+        body["date"] = window[1]
+    else:
+        body["range"] = range_name
+    body.update(payload)
+    return body
+
+
 def _query(fn):
     conn = get_conn()
     try:
@@ -130,69 +222,206 @@ def summary():
 
 
 @app.get("/api/stock")
-def stock():
-    return _query(stock_list)
+def stock(
+    q: str | None = None,
+    filter: str | None = None,
+    limit: int | None = None,
+    offset: int | None = None,
+):
+    query = _text(q)
+    choice = _choice(filter, {"all", "low"}, "filter must be all or low")
+    engaged = any(value is not None for value in (query, choice, limit, offset))
+    page_limit, page_offset = _paging(limit, offset, engaged)
+
+    def read(conn):
+        rows = stock_list(conn, query, choice == "low")
+        page, total, has_more = page_rows(rows, page_limit, page_offset)
+        if not engaged:
+            return page
+        return {"items": page, "total_count": total, "has_more": has_more}
+
+    return _query(read)
 
 
 @app.get("/api/sales")
-def sales(date: str | None = None):
-    day = _day(date)
+def sales(
+    date: str | None = None,
+    q: str | None = None,
+    range: str | None = None,
+    from_day: str | None = Query(None, alias="from"),
+    to_day: str | None = Query(None, alias="to"),
+    limit: int | None = None,
+    offset: int | None = None,
+):
+    query = _text(q)
+    span = _from_to(from_day, to_day)
+    if span is not None:
+        window, range_name = span, None
+    else:
+        window, range_name = _window(range, date)
+    engaged = any(value is not None for value in (query, range_name, span, limit, offset))
+    page_limit, page_offset = _paging(limit, offset, engaged)
 
     def read(conn):
-        return {
-            "date": day,
-            "sales": sales_list(conn, day),
-            "totals": sales_for_date(conn, day),
-        }
+        rows = sales_list(conn, window, query)
+        page, total, has_more = page_rows(rows, page_limit, page_offset)
+        return _dated(
+            window,
+            range_name,
+            _span=span,
+            sales=page,
+            totals=sales_totals(rows),
+            total_count=total,
+            has_more=has_more,
+        )
+
+    return _query(read)
+
+
+@app.get("/api/udhaar/entries")
+def udhaar_entry_list(
+    q: str | None = None,
+    range: str | None = None,
+    from_day: str | None = Query(None, alias="from"),
+    to_day: str | None = Query(None, alias="to"),
+    limit: int | None = None,
+    offset: int | None = None,
+):
+    query = _text(q)
+    span = _from_to(from_day, to_day)
+    if span is not None:
+        window, range_name = span, None
+    else:
+        window, range_name = _span(range)
+    page_limit, page_offset = _paging(limit, offset, True)
+
+    def read(conn):
+        rows = udhaar_entries(conn, query, window)
+        page, total, has_more = page_rows(rows, page_limit, page_offset)
+        payload = {"entries": page, "total_count": total, "has_more": has_more}
+        if span is not None:
+            payload["from"] = span[1]
+            payload["to"] = span[2]
+        elif range_name is not None:
+            payload["range"] = range_name
+        return payload
 
     return _query(read)
 
 
 @app.get("/api/udhaar/customers")
-def udhaar_customers():
-    return _query(customer_balances)
+def udhaar_customers(
+    q: str | None = None,
+    filter: str | None = None,
+    limit: int | None = None,
+    offset: int | None = None,
+):
+    query = _text(q)
+    choice = _choice(filter, {"baaki", "all"}, "filter must be baaki or all")
+    engaged = any(value is not None for value in (query, choice, limit, offset))
+    page_limit, page_offset = _paging(limit, offset, engaged)
+
+    def read(conn):
+        return customer_balances(
+            conn,
+            q=query,
+            baaki_only=(choice == "baaki"),
+            limit=page_limit,
+            offset=page_offset,
+        )
+
+    return _query(read)
 
 
 @app.get("/api/udhaar/customers/{customer_id}")
-def udhaar_customer(customer_id: int):
+def udhaar_customer(
+    customer_id: int,
+    limit: int | None = None,
+    offset: int | None = None,
+):
+    page_limit, page_offset = _paging(
+        limit, offset, limit is not None or offset is not None
+    )
+
     def read(conn):
-        detail = customer_detail(conn, customer_id)
+        detail = customer_detail(conn, customer_id, page_limit, page_offset)
         if detail is None:
             raise HTTPException(status_code=404, detail="Customer not found")
-        extras = conn.execute(
-            """
-            SELECT u.id, i.name AS item_name, u.qty
-            FROM udhaar u
-            LEFT JOIN items i ON i.id = u.item_id
-            WHERE u.customer_id = ?
-            """,
-            (customer_id,),
-        ).fetchall()
-        by_id = {row["id"]: row for row in extras}
-        for item in detail["rows"]:
-            extra = by_id[item["id"]]
-            item["item_name"] = extra["item_name"]
-            item["qty"] = extra["qty"]
         return detail
 
     return _query(read)
 
 
 @app.get("/api/purchases")
-def purchases(date: str | None = None):
-    day = _day(date)
-    return _query(lambda conn: {"date": day, "purchases": purchases_list(conn, day)})
+def purchases(
+    date: str | None = None,
+    q: str | None = None,
+    range: str | None = None,
+    from_day: str | None = Query(None, alias="from"),
+    to_day: str | None = Query(None, alias="to"),
+    limit: int | None = None,
+    offset: int | None = None,
+):
+    query = _text(q)
+    span = _from_to(from_day, to_day)
+    if span is not None:
+        window, range_name = span, None
+    else:
+        window, range_name = _window(range, date)
+    engaged = any(value is not None for value in (query, range_name, span, limit, offset))
+    page_limit, page_offset = _paging(limit, offset, engaged)
+
+    def read(conn):
+        rows = purchases_list(conn, window, query)
+        page, total, has_more = page_rows(rows, page_limit, page_offset)
+        return _dated(
+            window,
+            range_name,
+            _span=span,
+            purchases=page,
+            total_count=total,
+            has_more=has_more,
+        )
+
+    return _query(read)
 
 
 @app.get("/api/suppliers")
-def suppliers():
-    return _query(supplier_dues)
+def suppliers(
+    q: str | None = None,
+    filter: str | None = None,
+    limit: int | None = None,
+    offset: int | None = None,
+):
+    query = _text(q)
+    choice = _choice(filter, {"baaki", "all"}, "filter must be baaki or all")
+    engaged = any(value is not None for value in (query, choice, limit, offset))
+    page_limit, page_offset = _paging(limit, offset, engaged)
+
+    def read(conn):
+        return supplier_dues(
+            conn,
+            q=query,
+            baaki_only=(choice == "baaki"),
+            limit=page_limit,
+            offset=page_offset,
+        )
+
+    return _query(read)
 
 
 @app.get("/api/suppliers/{supplier_id}")
-def supplier(supplier_id: int):
+def supplier(
+    supplier_id: int,
+    limit: int | None = None,
+    offset: int | None = None,
+):
+    page_limit, page_offset = _paging(
+        limit, offset, limit is not None or offset is not None
+    )
+
     def read(conn):
-        detail = supplier_detail(conn, supplier_id)
+        detail = supplier_detail(conn, supplier_id, page_limit, page_offset)
         if detail is None:
             raise HTTPException(status_code=404, detail="Supplier not found")
         return detail
@@ -201,49 +430,83 @@ def supplier(supplier_id: int):
 
 
 @app.get("/api/expenses")
-def expenses(date: str | None = None):
-    day = _day(date)
+def expenses(
+    date: str | None = None,
+    q: str | None = None,
+    range: str | None = None,
+    from_day: str | None = Query(None, alias="from"),
+    to_day: str | None = Query(None, alias="to"),
+    limit: int | None = None,
+    offset: int | None = None,
+):
+    query = _text(q)
+    span = _from_to(from_day, to_day)
+    if span is not None:
+        window, range_name = span, None
+    else:
+        window, range_name = _window(range, date)
+    engaged = any(value is not None for value in (query, range_name, span, limit, offset))
+    page_limit, page_offset = _paging(limit, offset, engaged)
 
     def read(conn):
-        return {
-            "date": day,
-            "expenses": expenses_list(conn, day),
-            "total": expenses_for_date(conn, day),
-        }
+        rows = expenses_list(conn, window, query)
+        page, total, has_more = page_rows(rows, page_limit, page_offset)
+        return _dated(
+            window,
+            range_name,
+            _span=span,
+            expenses=page,
+            total=money(sum(row["amount"] for row in rows)),
+            count=total,
+            total_count=total,
+            has_more=has_more,
+        )
 
     return _query(read)
 
 
 @app.get("/api/returns")
-def returns(date: str | None = None):
-    day = _day(date)
+def returns(
+    date: str | None = None,
+    q: str | None = None,
+    range: str | None = None,
+    from_day: str | None = Query(None, alias="from"),
+    to_day: str | None = Query(None, alias="to"),
+    limit: int | None = None,
+    offset: int | None = None,
+):
+    query = _text(q)
+    span = _from_to(from_day, to_day)
+    if span is not None:
+        window, range_name = span, None
+    else:
+        window, range_name = _window(range, date)
+    engaged = any(value is not None for value in (query, range_name, span, limit, offset))
+    page_limit, page_offset = _paging(limit, offset, engaged)
 
     def read(conn):
-        rows = conn.execute(
-            """
-            SELECT r.id, i.name AS item_name, r.qty, r.amount, r.created_at
-            FROM returns r
-            JOIN items i ON i.id = r.item_id
-            WHERE r.created_at LIKE ? || '%'
-            ORDER BY r.created_at DESC, r.id DESC
-            """,
-            (day,),
-        ).fetchall()
-        listed = [
+        rows = returns_list(conn, window, query)
+        page, total, has_more = page_rows(rows, page_limit, page_offset)
+        public = [
             {
                 "id": row["id"],
                 "item_name": row["item_name"],
                 "qty": row["qty"],
-                "amount": money(row["amount"]),
+                "amount": row["amount"],
                 "created_at": row["created_at"],
             }
-            for row in rows
+            for row in page
         ]
-        return {
-            "date": day,
-            "returns": listed,
-            "total": money(sum(row["amount"] for row in listed)),
-        }
+        return _dated(
+            window,
+            range_name,
+            _span=span,
+            returns=public,
+            total=money(sum(row["amount"] for row in rows)),
+            returns_loss=money(sum(row["amount"] - row["cost"] for row in rows)),
+            total_count=total,
+            has_more=has_more,
+        )
 
     return _query(read)
 

@@ -1,63 +1,65 @@
 <!DOCTYPE html>
-<html lang="hi">
+<html lang="hi" translate="no">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bolkar Khata</title>
+  <meta name="google" content="notranslate">
+  <title></title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-  <div class="app">
+  <div class="app notranslate">
     <header class="header">
       <div class="brand">
-        <h1>Bolkar Khata</h1>
-        <p>Meri Dukaan · Aaj</p>
+        <h1 data-t="app"></h1>
+        <p data-t="shop"></p>
       </div>
+      <button type="button" id="lang" class="lang" data-t="langBtn"></button>
       <button type="button" id="hisaab" class="hisaab">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7"></path><path d="M18.5 5.5a9 9 0 0 1 0 13"></path></svg>
-        Hisaab
+        <span data-t="hisaab"></span>
       </button>
     </header>
 
     <div id="home" class="home">
-      <section class="stats" aria-label="Aaj ka hisaab">
+      <section class="stats">
         <div class="stat">
           <span class="stat-icon bikri">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-6 4 4 6-7"></path><path d="M14 8h6v6"></path></svg>
           </span>
           <span id="tile-bikri" class="stat-value bikri">—</span>
-          <span class="stat-label">Bikri</span>
+          <span class="stat-label" data-t="bikri"></span>
         </div>
         <div class="stat">
           <span class="stat-icon munafa">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12"></path><path d="M6 9h12"></path><path d="M9 4c6 0 6 9 0 9H6l8 7"></path></svg>
           </span>
           <span id="tile-munafa" class="stat-value munafa">—</span>
-          <span class="stat-label">Munafa</span>
+          <span class="stat-label" data-t="munafa"></span>
         </div>
         <div class="stat">
           <span class="stat-icon udhaar">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20a6.5 6.5 0 0 1 13 0"></path><path d="M16 4.5a3.5 3.5 0 0 1 0 7"></path><path d="M18 14.5a6.5 6.5 0 0 1 3.5 5.5"></path></svg>
           </span>
           <span id="tile-udhaar" class="stat-value udhaar">—</span>
-          <span class="stat-label">Udhaar</span>
+          <span class="stat-label" data-t="udhaar"></span>
         </div>
         <div class="stat">
           <span class="stat-icon kharcha">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"></path><path d="M9 7h6"></path><path d="M9 11h6"></path><path d="M9 15h4"></path></svg>
           </span>
           <span id="tile-kharcha" class="stat-value kharcha">—</span>
-          <span class="stat-label">Kharcha</span>
+          <span class="stat-label" data-t="kharcha"></span>
         </div>
         <div class="stat">
           <span class="stat-icon low">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"></path><path d="M12 10v5"></path><path d="M12 18v.5"></path></svg>
           </span>
           <span id="tile-low" class="stat-value low">—</span>
-          <span class="stat-label">Kam stock</span>
+          <span class="stat-label" data-t="kamStock"></span>
         </div>
       </section>
 
@@ -66,50 +68,89 @@
       </div>
 
       <div class="mic-bar">
-        <button type="button" id="mic" class="mic" aria-label="Mic dabao aur bolo">
+        <button type="button" id="mic" class="mic">
           <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><path d="M12 18v3"></path></svg>
         </button>
-        <div class="mic-hint">Mic dabaiye aur boliye</div>
+        <div class="mic-hint" data-t="micHint"></div>
       </div>
     </div>
 
-    <section id="later" class="later" hidden>
-      <h2 id="later-title">Stock</h2>
-      <p>Ye screen agle step mein banegi</p>
+    <section id="screen" class="screen" hidden>
+      <div id="ledger-view">
+        <div class="screen-head">
+          <h2 id="screen-title"></h2>
+          <button type="button" id="add-row" class="add-row" data-t="add"></button>
+        </div>
+        <div id="screen-stats" class="screen-stats"></div>
+        <div id="ledger-tools"></div>
+        <h3 class="entries-label" data-t="allEntries"></h3>
+        <div id="table-wrap" class="table-wrap">
+          <div id="table-root"></div>
+        </div>
+        <button type="button" id="ledger-more" class="more-btn" hidden></button>
+      </div>
+      <div id="party-view" hidden></div>
     </section>
 
-    <nav class="nav" aria-label="Mukhya">
+    <section id="later" class="later" hidden>
+      <h2 id="later-title"></h2>
+      <p data-t="later"></p>
+    </section>
+
+    <button type="button" id="float-mic" class="float-mic" hidden>
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><path d="M12 18v3"></path></svg>
+    </button>
+
+    <nav class="nav">
       <button type="button" data-tab="home" class="active" aria-current="page">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><path d="M12 18v3"></path></svg>
-        Bolo
+        <span data-t="tabBolo"></span>
       </button>
       <button type="button" data-tab="stock">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4-9-4z"></path><path d="M3 7v10l9 4 9-4V7"></path></svg>
-        Stock
+        <span data-t="tabStock"></span>
       </button>
       <button type="button" data-tab="sales">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-6 4 4 6-7"></path><path d="M14 8h6v6"></path></svg>
-        Bikri
+        <span data-t="bikri"></span>
       </button>
       <button type="button" data-tab="returns">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"></path><path d="M4 9h10a6 6 0 0 1 0 12h-3"></path></svg>
-        Wapas
+        <span data-t="wapas"></span>
       </button>
       <button type="button" data-tab="udhaar">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20a6.5 6.5 0 0 1 13 0"></path><path d="M16 4.5a3.5 3.5 0 0 1 0 7"></path><path d="M18 14.5a6.5 6.5 0 0 1 3.5 5.5"></path></svg>
-        Udhaar
+        <span data-t="udhaar"></span>
       </button>
       <button type="button" data-tab="purchases">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5"></circle><circle cx="18" cy="20" r="1.5"></circle><path d="M2 3h3l2.5 12h11L21 7H6"></path></svg>
-        Kharid
+        <span data-t="kharid"></span>
       </button>
       <button type="button" data-tab="expenses">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"></path><path d="M9 7h6"></path><path d="M9 11h6"></path><path d="M9 15h4"></path></svg>
-        Kharcha
+        <span data-t="kharcha"></span>
       </button>
     </nav>
 
-    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <div id="sheet" class="sheet" hidden>
+      <div class="sheet-card">
+        <div class="sheet-head">
+          <h3 id="sheet-title"></h3>
+          <button type="button" id="sheet-close" class="sheet-close">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12"></path><path d="M18 6L6 18"></path></svg>
+          </button>
+        </div>
+        <div id="sheet-ask" class="ask-box" hidden></div>
+        <div id="sheet-fields" class="sheet-fields"></div>
+        <div id="sheet-total" class="live-total" hidden></div>
+        <button type="button" id="sheet-save" class="sheet-save" data-t="save"></button>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite">
+      <span id="toast-text"></span>
+      <button type="button" id="toast-undo" class="toast-undo" hidden></button>
+    </div>
   </div>
   <script src="/static/app.js"></script>
 </body>

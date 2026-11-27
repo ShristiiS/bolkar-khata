@@ -48,7 +48,8 @@ CREATE TABLE IF NOT EXISTS udhaar (
   cost         REAL    NOT NULL DEFAULT 0,
   note         TEXT,
   created_at   TEXT    NOT NULL,
-  entry_id     INTEGER REFERENCES entries(id)
+  entry_id     INTEGER REFERENCES entries(id),
+  against_id   INTEGER REFERENCES udhaar(id)
 );
 
 CREATE TABLE IF NOT EXISTS purchases (

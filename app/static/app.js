@@ -1,23 +1,393 @@
 (function () {
-  var TABS = {
-    home: "Bolo",
-    stock: "Stock",
-    sales: "Bikri",
-    returns: "Wapas",
-    udhaar: "Udhaar",
-    purchases: "Kharid",
-    expenses: "Kharcha"
+  var I18N = {
+    hl: {
+      app: "Bolkar Khata",
+      shop: "Meri Dukaan · Aaj",
+      hisaab: "Hisaab",
+      langBtn: "हिं",
+      bikri: "Bikri",
+      munafa: "Munafa",
+      udhaar: "Udhaar",
+      kharcha: "Kharcha",
+      kamStock: "Kam stock",
+      tabBolo: "Bolo",
+      tabStock: "Stock",
+      wapas: "Wapas",
+      kharid: "Kharid",
+      wapasAaya: "Wapas aaya",
+      samay: "Samay",
+      saaman: "Saaman",
+      kitne: "Kitne",
+      daamEk: "Daam (ek ka)",
+      kul: "Kul",
+      tarika: "Tarika",
+      kharidDaam: "Kharid daam",
+      bechneDaam: "Bechne ka daam",
+      alert: "Alert",
+      kisCheezKa: "Kis cheez ka",
+      rakam: "Rakam",
+      note: "Note",
+      cash: "Cash",
+      upi: "UPI",
+      munafaKam: "Munafa kam hua",
+      aaj: "Aaj",
+      entries: "Entries",
+      add: "+ Nayi entry",
+      save: "Save karo",
+      band: "Band karo",
+      haan: "Haan",
+      nahi: "Nahi",
+      pakka: "Pakka hatana hai?",
+      bechna: "Haan, N bechna hai",
+      naya: "NAYA",
+      naam: "Saaman ka naam",
+      kharidEk: "Kharid daam (₹ ek ka)",
+      bechneEk: "Bechne ka daam (₹ ek ka)",
+      alertKitne: "Alert kitne pe",
+      kyaBecha: "Kya becha",
+      kyaWapas: "Kya wapas aaya",
+      paiseKaise: "Paise kaise mile",
+      kharchaKya: "Kis cheez ka kharcha",
+      rakamRupee: "Rakam (₹)",
+      micHint: "Mic dabaiye aur boliye",
+      micSoon: "Mic jaldi aa raha hai",
+      namaste: "Namaste! Mic dabaiye aur waise hi boliye jaise dukaan pe bolte ho. Main sab hisaab khud likh dunga.",
+      empty: "Aaj koi entry nahi. Mic se boliye ya + Nayi entry dabaiye.",
+      later: "Ye screen agle step mein banegi",
+      server: "Server se data nahi mila",
+      hisaabLine: "Aaj bikri {bikri}, munafa {munafa}, kharcha {kharcha}, udhaar lena {udhaar}, {low} cheezein kam stock mein.",
+      allEntries: "Saari entries",
+      formNew: " — nayi entry",
+      formEdit: " — badlo",
+      chuniye: "Chuniye",
+      am: "AM",
+      pm: "PM",
+      speakAgain: "Phir se suno",
+      badlo: "Badlo",
+      hatao: "Hatao",
+      langAria: "Bhasha badlo",
+      aajHisaab: "Aaj ka hisaab",
+      navAria: "Mukhya",
+      savedFallback: "Save ho gaya",
+      deletedFallback: "Hata diya",
+      kal: "Kal",
+      date: "Date",
+      type: "Type",
+      status: "Status",
+      customer: "Customer",
+      supplier: "Supplier",
+      daam: "Daam",
+      customersHead: "Customers",
+      suppliersHead: "Suppliers",
+      toCollect: "Customers se kul lena hai",
+      nEntries: "N entries",
+      nKharid: "N kharid",
+      barabar: "Barabar",
+      inseLena: "Inse lena hai",
+      hisaabBarabar: "Hisaab barabar",
+      udhaarAll: "Saari udhaar entries",
+      udhaarDiya: "Udhaar diya (saaman)",
+      udhaarDiyaBtn: "Udhaar diya",
+      paiseMile: "Paise mile",
+      diya: "Diya",
+      mila: "Mila",
+      puraMila: "Pura mila",
+      aadhaMila: "Aadha mila",
+      paiseKab: "Paise kab mile",
+      kisUdhaar: "Kis udhaar ke paise?",
+      apneAapOpt: "Apne aap (purana pehle) · kul baaki ₹X",
+      apneAapTag: "apne aap",
+      advance: "Advance",
+      gotMile: "₹X mile",
+      noPaise: "Abhi tak koi paisa nahi mila",
+      backCustomers: "Sab customers",
+      backSuppliers: "Sab suppliers",
+      aajKharid: "Aaj ki kharid",
+      denaBaaki: "Dena baaki",
+      sabPaid: "Sab paid",
+      zeroDue: "₹0 · sab paid",
+      baakiWord: "Baaki",
+      paid: "Paid",
+      payment: "Payment",
+      inkoDena: "Inko dena hai",
+      kulKharid: "Kul kharid",
+      addBuy: "+ Kharid",
+      paymentDiya: "Payment diya",
+      supHist: "Kharid aur payment",
+      kulKeemat: "Kul keemat (₹)",
+      paise: "Paise",
+      deDiye: "De diye (Paid)",
+      searchStock: "Saaman khojiye…",
+      searchExpense: "Kis cheez ka kharcha…",
+      searchSupplier: "Supplier ka naam…",
+      searchBuy: "Supplier ya saaman…",
+      searchCustomer: "Customer ka naam likhiye…",
+      searchUdhaar: "Customer ya saaman…",
+      chipSab: "Sab",
+      chipSabN: "Sab (N)",
+      chipLow: "Kam stock (N)",
+      chipBaaki: "Baaki wale (N)",
+      chipAaj: "Aaj",
+      se: "Se",
+      tak: "Tak",
+      customerChuniye: "Customer chuniye",
+      nayaCustomer: "+ Naya customer jodo",
+      newCustomerPh: "Naye customer ka naam",
+      listSe: "‹ List se chuniye",
+      needCustomer: "Customer ka naam chahiye",
+      chipHafta: "Is hafte",
+      chipMahina: "Is mahine",
+      rangeAaj: "aaj",
+      rangeHafta: "is hafte",
+      rangeMahina: "is mahine",
+      rangeSab: "sab",
+      countSaaman: "N saaman",
+      countBikri: "N bikri · R",
+      countWapas: "N wapas · R",
+      countKharche: "N kharche · R",
+      countKharid: "N kharid · R",
+      countSupplier: "N supplier",
+      countCustomer: "N customer",
+      countUdhaar: "N udhaar · R",
+      moreBtn: "Aur dikhao (N aur · kul T)",
+      segSuppliers: "Suppliers (N)",
+      segAllBuy: "Saari kharid",
+      segCustomers: "Customers (N)",
+      segEntries: "Saari entries",
+      giveBig: "+ Udhaar diya",
+      gotBig: "+ Paise mile",
+      custLine: "N baaki · M pura mila · aakhri D",
+      listOwe: "Jinse lena hai · sabse zyada upar",
+      listAllCust: "Sab customers · tap karke dekho",
+      listUdhaar: "Udhaar entries · R",
+      noCustomer: "Is naam ka koi customer nahi mila.",
+      noUdhaar: "Koi udhaar nahi.",
+      ekKa: "ek ka",
+      kulUdhaar: "Kul udhaar",
+      paidFull: "✓ Paise mil gaye (X)",
+      thoda: "Thoda mila",
+      cardHead: "Har udhaar ka hisaab · ek tap mein paise mile",
+      keLiye: "ke liye",
+      apneAapOld: "apne aap (purana udhaar pehle)",
+      bache: "bache",
+      itemsWord: "Items",
+      supList: "Suppliers · tap karke poora hisaab dekho",
+      khojo: "Khojo",
+      undo: "Undo",
+      undone: "Wapas le liya",
+      mon1: "Jan", mon2: "Feb", mon3: "Mar", mon4: "Apr", mon5: "May", mon6: "Jun",
+      mon7: "Jul", mon8: "Aug", mon9: "Sep", mon10: "Oct", mon11: "Nov", mon12: "Dec"
+    },
+    hi: {
+      app: "बोलकर खाता",
+      shop: "मेरी दुकान · आज",
+      hisaab: "हिसाब",
+      langBtn: "Hinglish",
+      bikri: "बिक्री",
+      munafa: "मुनाफ़ा",
+      udhaar: "उधार",
+      kharcha: "खर्चा",
+      kamStock: "कम स्टॉक",
+      tabBolo: "बोलो",
+      tabStock: "स्टॉक",
+      wapas: "वापस",
+      kharid: "खरीद",
+      wapasAaya: "वापस आया",
+      samay: "समय",
+      saaman: "सामान",
+      kitne: "कितने",
+      daamEk: "दाम (एक का)",
+      kul: "कुल",
+      tarika: "तरीका",
+      kharidDaam: "खरीद दाम",
+      bechneDaam: "बेचने का दाम",
+      alert: "अलर्ट",
+      kisCheezKa: "किस चीज़ का",
+      rakam: "रकम",
+      note: "नोट",
+      cash: "कैश",
+      upi: "UPI",
+      munafaKam: "मुनाफ़ा कम हुआ",
+      aaj: "आज",
+      entries: "एंट्री",
+      add: "+ नई एंट्री",
+      save: "सेव करो",
+      band: "बंद करो",
+      haan: "हाँ",
+      nahi: "नहीं",
+      pakka: "पक्का हटाना है?",
+      bechna: "हाँ, N बेचना है",
+      naya: "नया",
+      naam: "सामान का नाम",
+      kharidEk: "खरीद दाम (₹ एक का)",
+      bechneEk: "बेचने का दाम (₹ एक का)",
+      alertKitne: "अलर्ट कितने पे",
+      kyaBecha: "क्या बेचा",
+      kyaWapas: "क्या वापस आया",
+      paiseKaise: "पैसे कैसे मिले",
+      kharchaKya: "किस चीज़ का खर्चा",
+      rakamRupee: "रकम (₹)",
+      micHint: "माइक दबाइए और बोलिए",
+      micSoon: "माइक जल्दी आ रहा है",
+      namaste: "नमस्ते! माइक दबाइए और वैसे ही बोलिए जैसे दुकान पे बोलते हो। मैं सब हिसाब खुद लिख दूंगा।",
+      empty: "आज कोई एंट्री नहीं। माइक से बोलिए या + नई एंट्री दबाइए।",
+      later: "ये स्क्रीन अगले स्टेप में बनेगी",
+      server: "सर्वर से डेटा नहीं मिला",
+      hisaabLine: "आज बिक्री {bikri}, मुनाफ़ा {munafa}, खर्चा {kharcha}, उधार लेना {udhaar}, {low} चीज़ें कम स्टॉक में।",
+      allEntries: "सारी एंट्री",
+      formNew: " — नई एंट्री",
+      formEdit: " — बदलो",
+      chuniye: "चुनिए",
+      am: "पूर्वाह्न",
+      pm: "अपराह्न",
+      speakAgain: "फिर से सुनो",
+      badlo: "बदलो",
+      hatao: "हटाओ",
+      langAria: "भाषा बदलो",
+      aajHisaab: "आज का हिसाब",
+      navAria: "मुख्य",
+      savedFallback: "सेव हो गया",
+      deletedFallback: "हटा दिया",
+      kal: "कल",
+      date: "तारीख",
+      type: "टाइप",
+      status: "स्थिति",
+      customer: "ग्राहक",
+      supplier: "सप्लायर",
+      daam: "दाम",
+      customersHead: "ग्राहक",
+      suppliersHead: "सप्लायर",
+      toCollect: "ग्राहकों से कुल लेना है",
+      nEntries: "N एंट्री",
+      nKharid: "N खरीद",
+      barabar: "बराबर",
+      inseLena: "इनसे लेना है",
+      hisaabBarabar: "हिसाब बराबर",
+      udhaarAll: "सारी उधार एंट्री",
+      udhaarDiya: "उधार दिया (सामान)",
+      udhaarDiyaBtn: "उधार दिया",
+      paiseMile: "पैसे मिले",
+      diya: "दिया",
+      mila: "मिला",
+      puraMila: "पूरा मिला",
+      aadhaMila: "आधा मिला",
+      paiseKab: "पैसे कब मिले",
+      kisUdhaar: "किस उधार के पैसे?",
+      apneAapOpt: "अपने आप (पुराना पहले) · कुल बाकी ₹X",
+      apneAapTag: "अपने आप",
+      advance: "एडवांस",
+      gotMile: "₹X मिले",
+      noPaise: "अभी तक कोई पैसा नहीं मिला",
+      backCustomers: "सब ग्राहक",
+      backSuppliers: "सब सप्लायर",
+      aajKharid: "आज की खरीद",
+      denaBaaki: "देना बाकी",
+      sabPaid: "सब पेड",
+      zeroDue: "₹0 · सब पेड",
+      baakiWord: "बाकी",
+      paid: "पेड",
+      payment: "पेमेंट",
+      inkoDena: "इनको देना है",
+      kulKharid: "कुल खरीद",
+      addBuy: "+ खरीद",
+      paymentDiya: "पेमेंट दिया",
+      supHist: "खरीद और पेमेंट",
+      kulKeemat: "कुल कीमत (₹)",
+      paise: "पैसे",
+      deDiye: "दे दिए (पेड)",
+      searchStock: "सामान खोजिए…",
+      searchExpense: "किस चीज़ का खर्चा…",
+      searchSupplier: "सप्लायर का नाम…",
+      searchBuy: "सप्लायर या सामान…",
+      searchCustomer: "ग्राहक का नाम लिखिए…",
+      searchUdhaar: "ग्राहक या सामान…",
+      chipSab: "सब",
+      chipSabN: "सब (N)",
+      chipLow: "कम स्टॉक (N)",
+      chipBaaki: "बाकी वाले (N)",
+      chipAaj: "आज",
+      se: "से",
+      tak: "तक",
+      customerChuniye: "ग्राहक चुनिए",
+      nayaCustomer: "+ नया ग्राहक जोड़ो",
+      newCustomerPh: "नए ग्राहक का नाम",
+      listSe: "‹ लिस्ट से चुनिए",
+      needCustomer: "ग्राहक का नाम चाहिए",
+      chipHafta: "इस हफ्ते",
+      chipMahina: "इस महीने",
+      rangeAaj: "आज",
+      rangeHafta: "इस हफ्ते",
+      rangeMahina: "इस महीने",
+      rangeSab: "सब",
+      countSaaman: "N सामान",
+      countBikri: "N बिक्री · R",
+      countWapas: "N वापस · R",
+      countKharche: "N खर्चे · R",
+      countKharid: "N खरीद · R",
+      countSupplier: "N सप्लायर",
+      countCustomer: "N ग्राहक",
+      countUdhaar: "N उधार · R",
+      moreBtn: "और दिखाओ (N और · कुल T)",
+      segSuppliers: "सप्लायर (N)",
+      segAllBuy: "सारी खरीद",
+      segCustomers: "ग्राहक (N)",
+      segEntries: "सारी एंट्री",
+      giveBig: "+ उधार दिया",
+      gotBig: "+ पैसे मिले",
+      custLine: "N बाकी · M पूरा मिला · आखिरी D",
+      listOwe: "जिनसे लेना है · सबसे ज़्यादा ऊपर",
+      listAllCust: "सब ग्राहक · टैप करके देखो",
+      listUdhaar: "उधार एंट्री · R",
+      noCustomer: "इस नाम का कोई ग्राहक नहीं मिला।",
+      noUdhaar: "कोई उधार नहीं।",
+      ekKa: "एक का",
+      kulUdhaar: "कुल उधार",
+      paidFull: "✓ पैसे मिल गए (X)",
+      thoda: "थोड़ा मिला",
+      cardHead: "हर उधार का हिसाब · एक टैप में पैसे मिले",
+      keLiye: "के लिए",
+      apneAapOld: "अपने आप (पुराना उधार पहले)",
+      bache: "बचे",
+      itemsWord: "आइटम",
+      supList: "सप्लायर · टैप करके पूरा हिसाब देखो",
+      khojo: "खोजो",
+      undo: "वापस",
+      undone: "वापस ले लिया",
+      mon1: "जन", mon2: "फ़र", mon3: "मार्च", mon4: "अप्रै", mon5: "मई", mon6: "जून",
+      mon7: "जुल", mon8: "अग", mon9: "सित", mon10: "अक्टू", mon11: "नव", mon12: "दिस"
+    }
   };
 
+  var TAB_KEY = {
+    home: "tabBolo",
+    stock: "tabStock",
+    sales: "bikri",
+    returns: "wapas",
+    udhaar: "udhaar",
+    purchases: "kharid",
+    expenses: "kharcha"
+  };
+
+  var lang = "hl";
+  try {
+    var savedLang = localStorage.getItem("bolkar-lang");
+    if (savedLang === "hi" || savedLang === "hl") lang = savedLang;
+  } catch (error) {
+    lang = "hl";
+  }
+
+  function t(key) {
+    var pack = I18N[lang] || I18N.hl;
+    if (pack[key] != null) return pack[key];
+    return I18N.hl[key] != null ? I18N.hl[key] : key;
+  }
+
   var toastTimer = null;
+  var toastKey = null;
   var loadToken = 0;
 
   var messages = [
-    {
-      id: "w0",
-      kind: "answer",
-      text: "Namaste! Mic dabaiye aur waise hi boliye jaise dukaan pe bolte ho. Main sab hisaab khud likh dunga."
-    }
+    { id: "w0", kind: "answer", key: "namaste" }
   ];
 
   var speakerSvg = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7"></path></svg>';
@@ -31,14 +401,14 @@
       bubble.className = "bubble answer";
       var text = document.createElement("span");
       text.className = "bubble-text";
-      text.textContent = msg.text;
+      text.textContent = msg.key ? t(msg.key) : msg.text;
       var button = document.createElement("button");
       button.type = "button";
       button.className = "speak";
-      button.setAttribute("aria-label", "Phir se suno");
+      button.setAttribute("aria-label", t("speakAgain"));
       button.innerHTML = speakerSvg;
       button.addEventListener("click", function () {
-        speak(msg.text);
+        speak(msg.key ? t(msg.key) : msg.text);
       });
       bubble.appendChild(text);
       bubble.appendChild(button);
@@ -60,14 +430,51 @@
     return (rounded < 0 ? "-" : "") + "₹" + text;
   }
 
-  function showToast(message) {
+  var undoAction = null;
+
+  function paintToast(text, withUndo, ms) {
     var el = document.getElementById("toast");
-    el.textContent = message;
+    document.getElementById("toast-text").textContent = text || "";
+    var button = document.getElementById("toast-undo");
+    button.hidden = !withUndo;
+    if (withUndo) button.textContent = t("undo");
     el.classList.add("show");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () {
       el.classList.remove("show");
-    }, 4000);
+      undoAction = null;
+    }, ms || 4000);
+  }
+
+  function showToast(message, key) {
+    toastKey = key || null;
+    undoAction = null;
+    paintToast(key ? t(key) : message, false, 4000);
+  }
+
+  function showUndo(message, table, id) {
+    toastKey = null;
+    undoAction = { table: table, id: id };
+    paintToast(message, true, 6000);
+  }
+
+  function doUndo() {
+    if (!undoAction) return;
+    var action = undoAction;
+    undoAction = null;
+    clearTimeout(toastTimer);
+    document.getElementById("toast").classList.remove("show");
+    deleteRow(null, action.id, action.table).then(function (data) {
+      if (data.status === "deleted") {
+        showToast(null, "undone");
+        refreshCurrent();
+        return;
+      }
+      if (data.question) showToast(data.question);
+      else showToast(null, "server");
+    }).catch(function () {
+      showToast(null, "server");
+    });
   }
 
   function speak(text) {
@@ -108,11 +515,12 @@
 
   function hisaabText(data) {
     var lowCount = data.low_stock && data.low_stock.length ? data.low_stock.length : 0;
-    return "Aaj bikri " + inr(data.sales.total)
-      + ", munafa " + inr(data.munafa.munafa)
-      + ", kharcha " + inr(data.expenses)
-      + ", udhaar lena " + inr(data.udhaar_total)
-      + ", " + lowCount + " cheezein kam stock mein.";
+    return t("hisaabLine")
+      .replace("{bikri}", inr(data.sales.total))
+      .replace("{munafa}", inr(data.munafa.munafa))
+      .replace("{kharcha}", inr(data.expenses))
+      .replace("{udhaar}", inr(data.udhaar_total))
+      .replace("{low}", String(lowCount));
   }
 
   function loadSummary() {
@@ -129,7 +537,7 @@
       .catch(function () {
         if (token !== loadToken) return;
         paintFail();
-        showToast("Server se data nahi mila");
+        showToast(null, "server");
       });
   }
 
@@ -147,16 +555,1613 @@
       })
       .catch(function () {
         paintFail();
-        showToast("Server se data nahi mila");
+        showToast(null, "server");
       });
   }
 
+  var LEDGERS = {
+    stock: true,
+    sales: true,
+    returns: true,
+    expenses: true
+  };
+
+  var SCREEN = {
+    stock: {
+      titleKey: "tabStock",
+      minW: "540px",
+      grid: "minmax(130px, 2fr) repeat(4, minmax(56px, 1fr)) 80px",
+      cols: [
+        { key: "saaman" },
+        { key: "kitne", align: "right" },
+        { key: "kharidDaam", align: "right" },
+        { key: "bechneDaam", align: "right" },
+        { key: "alert", align: "right" }
+      ]
+    },
+    sales: {
+      titleKey: "bikri",
+      minW: "760px",
+      grid: "minmax(108px, 0.9fr) minmax(130px, 2fr) repeat(3, minmax(56px, 1fr)) minmax(62px, 0.8fr) 112px",
+      cols: [
+        { key: "samay" },
+        { key: "saaman" },
+        { key: "kitne", align: "right" },
+        { key: "daamEk", align: "right" },
+        { key: "kul", align: "right" },
+        { key: "tarika" }
+      ]
+    },
+    returns: {
+      titleKey: "wapasAaya",
+      minW: "680px",
+      grid: "minmax(108px, 0.9fr) minmax(130px, 2fr) repeat(3, minmax(56px, 1fr)) 112px",
+      cols: [
+        { key: "samay" },
+        { key: "saaman" },
+        { key: "kitne", align: "right" },
+        { key: "daamEk", align: "right" },
+        { key: "kul", align: "right" }
+      ]
+    },
+    expenses: {
+      titleKey: "kharcha",
+      minW: "600px",
+      grid: "minmax(108px, 0.9fr) minmax(110px, 1.6fr) minmax(70px, 1fr) minmax(90px, 1.4fr) 112px",
+      cols: [
+        { key: "samay" },
+        { key: "kisCheezKa" },
+        { key: "rakam", align: "right" },
+        { key: "note" }
+      ]
+    }
+  };
+
+  var DELETE_TABLE = { sales: "sales", returns: "returns", expenses: "expenses" };
+  var POST_URL = {
+    stock: "/api/items",
+    sales: "/api/sales",
+    returns: "/api/returns",
+    expenses: "/api/expenses",
+    "udhaar-gave": "/api/udhaar/gave",
+    "udhaar-got": "/api/udhaar/got",
+    purchase: "/api/purchases",
+    payment: "/api/supplier-payments"
+  };
+
+  var pencilSvg = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"></path></svg>';
+  var binSvg = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"></path><path d="M9 7V4h6v3"></path><path d="M6 7l1 13h10l1-13"></path></svg>';
+
+  var currentTab = "home";
+  var ledgerToken = 0;
+  var stockItems = [];
+  var stockReady = false;
+  var stockJob = null;
+  var filters = {
+    q: "",
+    from: "",
+    to: "",
+    stock: "all",
+    party: "baaki",
+    udhaarView: "people",
+    buyView: "sups"
+  };
+  var book = { lowCount: 0, itemCount: 0, supplierAll: 0, supplierOwing: 0, customerAll: 0, customerOwing: 0 };
+  var searchTimer = null;
+  var confirmKey = null;
+  var highlightId = null;
+  var highlightKind = "";
+  var highlightTab = null;
+  var highlightTimer = null;
+  var form = null;
+  var lastAsk = null;
+  var saving = false;
+  var view = { ready: false, rows: [] };
+  var hub = {
+    kind: "",
+    customers: [],
+    details: {},
+    udhaarRows: [],
+    udhaarTotal: 0,
+    suppliers: [],
+    supplierDetails: {},
+    purchases: [],
+    purchaseTotal: 0,
+    duesTotal: 0
+  };
+  var partyPage = "list";
+  var partyId = null;
+  var partyToken = 0;
+
+  function plainNum(value) {
+    var num = Number(value);
+    if (!isFinite(num)) return "—";
+    var rounded = Math.round(num * 100) / 100;
+    var whole = Math.abs(rounded - Math.round(rounded)) < 1e-9;
+    return (whole ? Math.round(rounded) : rounded).toLocaleString("en-IN", whole
+      ? { maximumFractionDigits: 0 }
+      : { maximumFractionDigits: 2 });
+  }
+
+  function clock(iso) {
+    var part = String(iso || "").split("T")[1] || "";
+    var bits = part.split(":");
+    var hour = parseInt(bits[0], 10);
+    if (!isFinite(hour)) return "—";
+    var minute = bits[1] || "00";
+    var ap = hour >= 12 ? t("pm") : t("am");
+    hour = hour % 12 || 12;
+    return hour + ":" + minute + " " + ap;
+  }
+
+  function istDay(offset) {
+    var when = new Date(Date.now() + (offset || 0) * 86400000);
+    var parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).formatToParts(when);
+    var year = "";
+    var month = "";
+    var day = "";
+    parts.forEach(function (part) {
+      if (part.type === "year") year = part.value;
+      if (part.type === "month") month = part.value;
+      if (part.type === "day") day = part.value;
+    });
+    return year + "-" + month + "-" + day;
+  }
+
+  function whenLabel(iso) {
+    var day = String(iso || "").slice(0, 10);
+    if (day === istDay(0)) return t("aaj") + " " + clock(iso);
+    if (day === istDay(-1)) return t("kal");
+    var bits = day.split("-");
+    var date = parseInt(bits[2], 10);
+    var month = parseInt(bits[1], 10);
+    if (!date || !month) return "—";
+    return date + " " + t("mon" + month);
+  }
+
+  function dayLabel(iso) {
+    var bits = String(iso || "").slice(0, 10).split("-");
+    var date = parseInt(bits[2], 10);
+    var month = parseInt(bits[1], 10);
+    if (!date || !month) return "—";
+    return date + " " + t("mon" + month);
+  }
+
+  function byNewest(a, b) {
+    var left = String(a.created_at || "");
+    var right = String(b.created_at || "");
+    if (left !== right) return left < right ? 1 : -1;
+    return Number(b.id) - Number(a.id);
+  }
+
+  function fillCount(key, count) {
+    return t(key).replace("N", String(count));
+  }
+
+  function unitPrice(row) {
+    var qty = Number(row.qty);
+    if (!qty) return null;
+    return Number(row.amount) / qty;
+  }
+
+  function fetchJson(url, options) {
+    return fetch(url, options).then(function (response) {
+      return response.json().then(function (data) {
+        return { ok: response.ok, data: data };
+      }, function () {
+        return { ok: false, data: null };
+      });
+    });
+  }
+
+  function sendJson(url, method, body) {
+    return fetchJson(url, {
+      method: method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+  }
+
+  function statCard(label, value, color) {
+    var card = document.createElement("div");
+    card.className = "screen-stat";
+    var name = document.createElement("span");
+    name.textContent = label;
+    var strong = document.createElement("strong");
+    strong.textContent = value;
+    strong.style.color = color;
+    card.appendChild(name);
+    card.appendChild(strong);
+    return card;
+  }
+
+  function rangePhrase() {
+    var from = filters.from || istDay(0);
+    var to = filters.to || from;
+    if (from === to && from === istDay(0)) return t("rangeAaj");
+    if (from === to) return dayLabel(from);
+    return dayLabel(from) + " – " + dayLabel(to);
+  }
+
+  function ranged(label) {
+    return label + " · " + rangePhrase();
+  }
+
+  function stockStats(meta) {
+    if (!meta) {
+      return [
+        { label: t("itemsWord"), value: "—", color: "#141A2E" },
+        { label: t("kamStock"), value: "—", color: "#0B6B3A" }
+      ];
+    }
+    var low = meta.lowCount || 0;
+    return [
+      { label: t("itemsWord"), value: String(meta.itemCount || 0), color: "#141A2E" },
+      { label: t("kamStock"), value: String(low), color: low > 0 ? "#B42318" : "#0B6B3A" }
+    ];
+  }
+
+  function salesStats(data) {
+    var totals = data && data.totals;
+    if (!totals) {
+      return [
+        { label: ranged(t("cash")), value: "—", color: "#0B6B3A" },
+        { label: ranged(t("upi")), value: "—", color: "#1D4ED8" },
+        { label: ranged(t("kul")), value: "—", color: "#141A2E" }
+      ];
+    }
+    return [
+      { label: ranged(t("cash")), value: inr(totals.cash), color: "#0B6B3A" },
+      { label: ranged(t("upi")), value: inr(totals.upi), color: "#1D4ED8" },
+      { label: ranged(t("kul")), value: inr(totals.total), color: "#141A2E" }
+    ];
+  }
+
+  function returnStats(data) {
+    return [
+      { label: ranged(t("wapas")), value: data ? inr(data.total) : "—", color: "#B42318" },
+      { label: t("munafaKam"), value: data && data.returns_loss != null ? inr(data.returns_loss) : "—", color: "#B42318" }
+    ];
+  }
+
+  function expenseStats(data) {
+    if (!data) {
+      return [
+        { label: ranged(t("kharcha")), value: "—", color: "#B42318" },
+        { label: t("entries"), value: "—", color: "#141A2E" }
+      ];
+    }
+    var count = data.count != null ? data.count : data.total_count;
+    return [
+      { label: ranged(t("kharcha")), value: inr(data.total), color: "#B42318" },
+      { label: t("entries"), value: String(count == null ? 0 : count), color: "#141A2E" }
+    ];
+  }
+
+  function cell(text, opts) {
+    opts = opts || {};
+    var span = document.createElement("span");
+    span.className = "cell" + (opts.right ? " right" : "") + (opts.pill ? " pill" : "");
+    span.style.fontWeight = String(opts.weight || 500);
+    span.style.color = opts.color || "#141A2E";
+    if (opts.pill) {
+      span.style.background = opts.bg;
+      span.style.padding = "3px 8px";
+      span.style.borderRadius = "10px";
+    }
+    span.textContent = text;
+    return span;
+  }
+
+  function iconButton(label, className, svg, onClick) {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "icon-btn " + className;
+    button.setAttribute("aria-label", label);
+    button.innerHTML = svg;
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  function rowCells(tab, row) {
+    if (tab === "stock") {
+      return [
+        cell(row.name, { weight: 700 }),
+        cell(plainNum(row.qty), { right: true, weight: 800, color: row.low ? "#B42318" : "#141A2E" }),
+        cell(row.cp == null ? "—" : inr(row.cp), { right: true }),
+        cell(row.sp == null ? "—" : inr(row.sp), { right: true }),
+        cell(plainNum(row.low_alert), { right: true })
+      ];
+    }
+    if (tab === "sales") {
+      var price = unitPrice(row);
+      var upi = String(row.mode).toLowerCase() === "upi";
+      return [
+        cell(clock(row.created_at), { color: "#586076" }),
+        cell(row.item_name, { weight: 700 }),
+        cell(plainNum(row.qty), { right: true }),
+        cell(price == null ? "—" : inr(price), { right: true }),
+        cell(inr(row.amount), { right: true, weight: 800, color: "#0B6B3A" }),
+        cell(upi ? t("upi") : t("cash"), { weight: 700, pill: true, color: upi ? "#1D4ED8" : "#0B6B3A", bg: upi ? "#E3EEFF" : "#DDF5E6" })
+      ];
+    }
+    if (tab === "returns") {
+      var back = unitPrice(row);
+      return [
+        cell(clock(row.created_at), { color: "#586076" }),
+        cell(row.item_name, { weight: 700 }),
+        cell(plainNum(row.qty), { right: true }),
+        cell(back == null ? "—" : inr(back), { right: true }),
+        cell("−" + inr(row.amount), { right: true, weight: 800, color: "#B42318" })
+      ];
+    }
+    return [
+      cell(clock(row.created_at), { color: "#586076" }),
+      cell(row.category, { weight: 700 }),
+      cell(inr(row.amount), { right: true, weight: 800, color: "#B42318" }),
+      cell(row.note ? row.note : "—", { color: "#586076" })
+    ];
+  }
+
+  function renderScreen() {
+    var spec = SCREEN[currentTab];
+    if (!spec) return;
+    document.getElementById("screen-title").textContent = t(spec.titleKey);
+    var stats = document.getElementById("screen-stats");
+    stats.textContent = "";
+    var focus = takeFinderFocus();
+    var cards = currentTab === "stock" ? stockStats(view.ready ? view.meta : null)
+      : currentTab === "sales" ? salesStats(view.data)
+      : currentTab === "returns" ? returnStats(view.data)
+      : expenseStats(view.data);
+    cards.forEach(function (item) {
+      stats.appendChild(statCard(item.label, item.value, item.color));
+    });
+    placeFinder(document.getElementById("ledger-tools"), ledgerFinder());
+    var more = document.getElementById("ledger-more");
+    if (view.ready && view.meta && view.meta.hasMore) {
+      var loaded = (view.rows || []).length;
+      var left = Math.max(Number(view.meta.total) - loaded, 0);
+      more.hidden = false;
+      more.textContent = t("moreBtn").replace("N", String(Math.min(20, left || 20))).replace("T", String(view.meta.total));
+      more.onclick = function () { loadLedger(currentTab, true); };
+    } else {
+      more.hidden = true;
+      more.onclick = null;
+    }
+    giveFinderFocus(focus);
+
+    var root = document.getElementById("table-root");
+    root.textContent = "";
+    var min = document.createElement("div");
+    min.className = "table-min";
+    min.style.minWidth = spec.minW;
+    var head = document.createElement("div");
+    head.className = "trow head";
+    head.style.gridTemplateColumns = spec.grid;
+    spec.cols.forEach(function (col) {
+      var span = document.createElement("span");
+      span.className = "th" + (col.align === "right" ? " right" : "");
+      span.textContent = t(col.key);
+      head.appendChild(span);
+    });
+    head.appendChild(document.createElement("span"));
+    min.appendChild(head);
+
+    (view.rows || []).forEach(function (row) {
+      if (confirmKey === currentTab + ":" + row.id && currentTab !== "stock") {
+        var ask = document.createElement("div");
+        ask.className = "trow is-confirm";
+        var bar = document.createElement("div");
+        bar.className = "confirm-bar";
+        var label = document.createElement("span");
+        label.textContent = t("pakka");
+        var actions = document.createElement("span");
+        actions.className = "confirm-actions";
+        var yes = document.createElement("button");
+        yes.type = "button";
+        yes.className = "confirm-btn haan";
+        yes.textContent = t("haan");
+        yes.addEventListener("click", function () { confirmDelete(row.id); });
+        var no = document.createElement("button");
+        no.type = "button";
+        no.className = "confirm-btn nahi";
+        no.textContent = t("nahi");
+        no.addEventListener("click", function () {
+          confirmKey = null;
+          renderScreen();
+        });
+        actions.appendChild(yes);
+        actions.appendChild(no);
+        bar.appendChild(label);
+        bar.appendChild(actions);
+        ask.appendChild(bar);
+        min.appendChild(ask);
+        return;
+      }
+
+      var line = document.createElement("div");
+      var fresh = highlightTab === currentTab && highlightId === row.id;
+      line.className = "trow" + (fresh ? " is-new" : "");
+      line.style.gridTemplateColumns = spec.grid;
+      rowCells(currentTab, row).forEach(function (node) { line.appendChild(node); });
+      var tools = document.createElement("span");
+      tools.className = "row-actions";
+      if (fresh) {
+        var badge = document.createElement("span");
+        badge.className = "naya";
+        badge.textContent = t("naya");
+        tools.appendChild(badge);
+      }
+      tools.appendChild(iconButton(t("badlo"), "edit", pencilSvg, function () { openForm(currentTab, row); }));
+      if (currentTab !== "stock") {
+        tools.appendChild(iconButton(t("hatao"), "del", binSvg, function () {
+          confirmKey = currentTab + ":" + row.id;
+          renderScreen();
+        }));
+      }
+      line.appendChild(tools);
+      min.appendChild(line);
+    });
+
+    if (view.ready && (!view.rows || !view.rows.length)) {
+      var empty = document.createElement("div");
+      empty.className = "empty-row";
+      empty.textContent = t("empty");
+      min.appendChild(empty);
+    }
+    root.appendChild(min);
+  }
+
+  function queryString(params) {
+    var parts = [];
+    Object.keys(params).forEach(function (key) {
+      var value = params[key];
+      if (value == null || value === "") return;
+      parts.push(encodeURIComponent(key) + "=" + encodeURIComponent(String(value)));
+    });
+    return parts.length ? "?" + parts.join("&") : "";
+  }
+
+  function ledgerRows(tab, data) {
+    if (!data) return [];
+    if (tab === "stock") return data.items || [];
+    if (tab === "sales") return data.sales || [];
+    if (tab === "returns") return data.returns || [];
+    return data.expenses || [];
+  }
+
+  function ledgerUrl(tab, offset) {
+    var q = filters.q.trim();
+    if (tab === "stock") {
+      return "/api/stock" + queryString({ q: q, filter: filters.stock, limit: 20, offset: offset });
+    }
+    var path = tab === "sales" ? "/api/sales" : tab === "returns" ? "/api/returns" : "/api/expenses";
+    return path + queryString({ q: q, from: filters.from, to: filters.to, limit: 20, offset: offset });
+  }
+
+  function loadLedger(tab, append) {
+    var token = ++ledgerToken;
+    clearTimeout(searchTimer);
+    var offset = append && view.rows ? view.rows.length : 0;
+    if (!append) {
+      confirmKey = null;
+      if (!view.ready && currentTab === tab) renderScreen();
+      else if (view.ready && currentTab === tab) renderScreen();
+    }
+    var jobs = [fetchJson(ledgerUrl(tab, offset))];
+    if (!append && tab === "stock") {
+      jobs.push(fetchJson("/api/stock?filter=all&limit=1&offset=0"));
+      jobs.push(fetchJson("/api/stock?filter=low&limit=1&offset=0"));
+    }
+    return Promise.all(jobs).then(function (results) {
+      if (token !== ledgerToken || currentTab !== tab) return;
+      if (!results[0].ok || !results[0].data) throw new Error("bad");
+      var data = results[0].data;
+      var page = ledgerRows(tab, data);
+      if (!append && tab === "stock") {
+        if (results[1] && results[1].ok && results[1].data) book.itemCount = results[1].data.total_count || 0;
+        if (results[2] && results[2].ok && results[2].data) book.lowCount = results[2].data.total_count || 0;
+      }
+      view = {
+        ready: true,
+        data: data,
+        rows: append ? (view.rows || []).concat(page) : page,
+        meta: {
+          total: data.total_count || 0,
+          hasMore: !!data.has_more,
+          lowCount: book.lowCount,
+          itemCount: book.itemCount
+        }
+      };
+      if (currentTab === tab) renderScreen();
+    }).catch(function () {
+      if (token !== ledgerToken || currentTab !== tab) return;
+      if (!append) view = { ready: false, rows: [], data: null, meta: null };
+      if (currentTab === tab) renderScreen();
+      showToast(null, "server");
+    });
+  }
+
+  function loadAll(url, key) {
+    var all = [];
+    function next(offset) {
+      var join = url.indexOf("?") >= 0 ? "&" : "?";
+      return fetchJson(url + join + "limit=100&offset=" + offset).then(function (result) {
+        if (!result.ok || !result.data) throw new Error("bad");
+        var data = result.data;
+        var rows = Array.isArray(data) ? data : (data[key] || []);
+        all = all.concat(rows);
+        if (data && data.has_more) return next(offset + rows.length);
+        return all;
+      });
+    }
+    return next(0);
+  }
+
+  function ensureStock() {
+    if (stockReady) return Promise.resolve(stockItems);
+    if (stockJob) return stockJob;
+    stockJob = loadAll("/api/stock?filter=all", "items").then(function (items) {
+      stockItems = items;
+      stockReady = true;
+      stockJob = null;
+      return stockItems;
+    }, function (error) {
+      stockJob = null;
+      throw error;
+    });
+    return stockJob;
+  }
+
+  function ensureCustomers() {
+    if (hub.customerNamesReady) return Promise.resolve(hub.customerNames);
+    return loadAll("/api/udhaar/customers?filter=all", "customers").then(function (rows) {
+      hub.customerNames = rows.map(function (row) { return row.name; });
+      hub.customerByName = {};
+      rows.forEach(function (row) {
+        hub.customerByName[String(row.name).trim().toLowerCase()] = row;
+      });
+      hub.customerNamesReady = true;
+      return hub.customerNames;
+    });
+  }
+
+  function ensureSuppliers() {
+    if (hub.supplierNamesReady) return Promise.resolve(hub.supplierNames);
+    return loadAll("/api/suppliers?filter=all", "suppliers").then(function (rows) {
+      hub.supplierNames = rows.map(function (row) { return row.name; });
+      hub.supplierNamesReady = true;
+      return hub.supplierNames;
+    });
+  }
+
+  function ensureCustomerDetail(name) {
+    var key = String(name || "").trim().toLowerCase();
+    function fetchOne() {
+      var found = hub.customerByName && hub.customerByName[key];
+      if (!found) return Promise.resolve(null);
+      return fetchJson("/api/udhaar/customers/" + found.id).then(function (result) {
+        if (result.ok && result.data) hub.details[found.id] = result.data;
+        return hub.details[found.id] || null;
+      });
+    }
+    if (hub.customerByName && hub.customerByName[key]) return fetchOne();
+    hub.customerNamesReady = false;
+    return ensureCustomers().then(fetchOne);
+  }
+
+  function takeFinderFocus() {
+    var prev = document.activeElement;
+    if (!prev || prev.tagName !== "INPUT" || !prev.closest || !prev.closest(".search")) return null;
+    return { caret: prev.selectionStart };
+  }
+
+  function giveFinderFocus(state) {
+    if (!state) return;
+    var inputs = document.querySelectorAll(".search input");
+    for (var i = 0; i < inputs.length; i++) {
+      if (!inputs[i].offsetParent) continue;
+      inputs[i].focus();
+      var pos = Math.min(state.caret == null ? inputs[i].value.length : state.caret, inputs[i].value.length);
+      try { inputs[i].setSelectionRange(pos, pos); } catch (error) {}
+      return;
+    }
+  }
+
+  function buildFinder(spec) {
+    var box = document.createElement("div");
+    box.className = "finder";
+    var search = document.createElement("label");
+    search.className = "search";
+    search.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>';
+    var input = document.createElement("input");
+    input.type = "text";
+    input.autocomplete = "off";
+    input.placeholder = spec.placeholder;
+    input.setAttribute("aria-label", t("khojo"));
+    input.value = filters.q;
+    input.addEventListener("input", function () {
+      filters.q = input.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(function () {
+        if (LEDGERS[currentTab]) loadLedger(currentTab, false);
+        else loadParty(false);
+      }, 300);
+    });
+    search.appendChild(input);
+    var seg = null;
+    if (spec.segs && spec.segs.length) {
+      var seg = document.createElement("div");
+      seg.className = "seg";
+      spec.segs.forEach(function (item) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.className = item.on ? "on" : "";
+        button.textContent = item.label;
+        button.addEventListener("click", function () {
+          clearTimeout(searchTimer);
+          item.pick();
+        });
+        seg.appendChild(button);
+      });
+    }
+    if (spec.segFirst && seg) box.appendChild(seg);
+    box.appendChild(search);
+    if (!spec.segFirst && seg) box.appendChild(seg);
+    if (spec.chips && spec.chips.length) {
+      var row = document.createElement("div");
+      row.className = "chips";
+      spec.chips.forEach(function (item) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.className = "chip" + (item.on ? " on" : "");
+        button.textContent = item.label;
+        button.addEventListener("click", function () {
+          clearTimeout(searchTimer);
+          item.pick();
+        });
+        row.appendChild(button);
+      });
+      box.appendChild(row);
+    }
+    if (spec.dates) box.appendChild(dateRangeControl());
+    var count = document.createElement("div");
+    count.className = "finder-count";
+    count.textContent = spec.count || "";
+    box.appendChild(count);
+    return box;
+  }
+
+  function setToday() {
+    var today = istDay(0);
+    filters.from = today;
+    filters.to = today;
+  }
+
+  function fixDates() {
+    if (!filters.from) filters.from = filters.to || istDay(0);
+    if (!filters.to) filters.to = filters.from;
+    if (filters.to < filters.from) filters.to = filters.from;
+  }
+
+  function reloadDated() {
+    fixDates();
+    clearTimeout(searchTimer);
+    if (LEDGERS[currentTab]) loadLedger(currentTab, false);
+    else loadParty(false);
+  }
+
+  function dateRangeControl() {
+    var row = document.createElement("div");
+    row.className = "date-range";
+    ["from", "to"].forEach(function (key) {
+      var label = document.createElement("label");
+      label.className = "date-field";
+      var caption = document.createElement("span");
+      caption.textContent = t(key === "from" ? "se" : "tak");
+      var input = document.createElement("input");
+      input.type = "date";
+      input.value = filters[key] || "";
+      input.setAttribute("aria-label", caption.textContent);
+      input.addEventListener("change", function () {
+        filters[key] = input.value;
+        reloadDated();
+      });
+      label.appendChild(caption);
+      label.appendChild(input);
+      row.appendChild(label);
+    });
+    var today = document.createElement("button");
+    today.type = "button";
+    today.className = "date-today";
+    today.textContent = t("chipAaj");
+    today.addEventListener("click", function () {
+      setToday();
+      reloadDated();
+    });
+    row.appendChild(today);
+    return row;
+  }
+
+  function placeFinder(parent, spec) {
+    if (!parent) return;
+    parent.textContent = "";
+    parent.appendChild(buildFinder(spec));
+  }
+
+  function appendFinder(parent, spec) {
+    var slot = document.createElement("div");
+    slot.appendChild(buildFinder(spec));
+    parent.appendChild(slot);
+  }
+
+  function countText(key, total) {
+    return t(key).replace("N", String(total == null ? 0 : total)).replace("R", rangePhrase());
+  }
+
+  function ledgerFinder() {
+    var total = view.meta ? view.meta.total : 0;
+    if (currentTab === "stock") {
+      return {
+        placeholder: t("searchStock"),
+        chips: [
+          { label: t("chipSab"), on: filters.stock === "all", pick: function () { filters.stock = "all"; loadLedger("stock", false); } },
+          { label: t("chipLow").replace("N", String(book.lowCount || 0)), on: filters.stock === "low", pick: function () { filters.stock = "low"; loadLedger("stock", false); } }
+        ],
+        count: countText("countSaaman", total)
+      };
+    }
+    var key = currentTab === "sales" ? "countBikri" : currentTab === "returns" ? "countWapas" : "countKharche";
+    var placeholder = currentTab === "expenses" ? t("searchExpense") : t("searchStock");
+    return { placeholder: placeholder, dates: true, count: countText(key, total) };
+  }
+
+  function findStock(name) {
+    var key = String(name || "").trim().toLowerCase();
+    for (var i = 0; i < stockItems.length; i++) {
+      if (String(stockItems[i].name).trim().toLowerCase() === key) return stockItems[i];
+    }
+    return null;
+  }
+
+  function numberText(value) {
+    if (value == null || value === "") return "";
+    var num = Number(value);
+    return isFinite(num) ? String(num) : "";
+  }
+
+  function clearAsk() {
+    lastAsk = null;
+    var box = document.getElementById("sheet-ask");
+    box.hidden = true;
+    box.textContent = "";
+  }
+
+  function showAsk(data) {
+    lastAsk = data || null;
+    var box = document.getElementById("sheet-ask");
+    box.hidden = false;
+    box.textContent = "";
+    var text = document.createElement("p");
+    text.textContent = data && data.questionKey ? t(data.questionKey) : ((data && data.question) || t("server"));
+    box.appendChild(text);
+    if (data && data.status === "not_enough_stock") {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "ask-go";
+      button.textContent = t("bechna").replace("N", plainNum(data.available));
+      button.addEventListener("click", function () {
+        var qty = document.getElementById("field-qty");
+        if (qty) qty.value = String(Number(data.available));
+        submitForm();
+      });
+      box.appendChild(button);
+    }
+  }
+
+  function fieldInput(key, label, value, kind) {
+    var wrap = document.createElement("label");
+    wrap.className = "field";
+    wrap.appendChild(document.createTextNode(label));
+    var input = document.createElement("input");
+    input.id = "field-" + key;
+    input.type = kind || "text";
+    if (kind === "number") {
+      input.inputMode = "decimal";
+      input.step = "any";
+    }
+    input.value = value == null ? "" : String(value);
+    wrap.appendChild(input);
+    return wrap;
+  }
+
+  function itemSelect(label, selected) {
+    var wrap = document.createElement("label");
+    wrap.className = "field";
+    wrap.appendChild(document.createTextNode(label));
+    var select = document.createElement("select");
+    select.id = "field-item";
+    var blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = t("chuniye");
+    select.appendChild(blank);
+    var names = stockItems.map(function (item) { return item.name; });
+    if (selected && names.indexOf(selected) < 0) names.unshift(selected);
+    names.forEach(function (name) {
+      var option = document.createElement("option");
+      option.value = name;
+      var item = findStock(name);
+      option.textContent = item
+        ? item.name + " · " + (item.sp == null ? "—" : inr(item.sp)) + " · " + plainNum(item.qty) + " " + t("bache")
+        : name;
+      select.appendChild(option);
+    });
+    select.value = selected || "";
+    select.addEventListener("change", function () {
+      var item = findStock(select.value);
+      var price = document.getElementById("field-price");
+      if (!price) return;
+      price.value = item && item.sp != null ? numberText(item.sp) : "";
+    });
+    wrap.appendChild(select);
+    return wrap;
+  }
+
+  function modeSelect(selected) {
+    var wrap = document.createElement("label");
+    wrap.className = "field";
+    wrap.appendChild(document.createTextNode(t("paiseKaise")));
+    var select = document.createElement("select");
+    select.id = "field-mode";
+    [["cash", t("cash")], ["upi", t("upi")]].forEach(function (pair) {
+      var option = document.createElement("option");
+      option.value = pair[0];
+      option.textContent = pair[1];
+      select.appendChild(option);
+    });
+    select.value = String(selected || "cash").toLowerCase() === "upi" ? "upi" : "cash";
+    wrap.appendChild(select);
+    return wrap;
+  }
+
+  function fieldShown(row, key) {
+    if (!row) return "";
+    if (row._draft) return row[key] == null ? "" : String(row[key]);
+    return numberText(row[key]);
+  }
+
+  function textOf(row, key) {
+    if (!row || row[key] == null) return "";
+    return String(row[key]);
+  }
+
+  function namesOf(list) {
+    return (list || []).map(function (item) { return item.name; });
+  }
+
+  function suggestInput(key, label, value, names) {
+    var wrap = document.createElement("label");
+    wrap.className = "field";
+    wrap.appendChild(document.createTextNode(label));
+    var input = document.createElement("input");
+    input.id = "field-" + key;
+    input.type = "text";
+    input.setAttribute("list", "list-" + key);
+    input.value = value == null ? "" : String(value);
+    var list = document.createElement("datalist");
+    list.id = "list-" + key;
+    (names || []).forEach(function (name) {
+      var option = document.createElement("option");
+      option.value = name;
+      list.appendChild(option);
+    });
+    wrap.appendChild(input);
+    wrap.appendChild(list);
+    return wrap;
+  }
+
+  function customersAZ() {
+    var names = (hub.customerNames || []).slice();
+    names.sort(function (a, b) {
+      return String(a).localeCompare(String(b), "en", { sensitivity: "base" });
+    });
+    return names;
+  }
+
+  function canonicalCustomer(name) {
+    var key = String(name || "").trim().toLowerCase();
+    if (!key) return "";
+    var names = hub.customerNames || [];
+    for (var i = 0; i < names.length; i++) {
+      if (String(names[i]).trim().toLowerCase() === key) return names[i];
+    }
+    return String(name).trim();
+  }
+
+  function readGaveCustomer() {
+    var typed = document.getElementById("field-customer-new");
+    if (typed) return typed.value.trim();
+    var select = document.getElementById("field-customer");
+    if (!select || select.value === "__new__") return "";
+    return select.value.trim();
+  }
+
+  function gaveCustomerField(row) {
+    var wrap = document.createElement("div");
+    wrap.className = "field";
+    wrap.appendChild(document.createTextNode(t("customer")));
+    if (row && row._newCustomer) {
+      var input = document.createElement("input");
+      input.id = "field-customer-new";
+      input.type = "text";
+      input.autocomplete = "off";
+      input.placeholder = t("newCustomerPh");
+      input.value = row.customer_name ? row.customer_name : "";
+      var back = document.createElement("button");
+      back.type = "button";
+      back.className = "back-link";
+      back.textContent = t("listSe");
+      back.addEventListener("click", function () {
+        var draft = draftRow("udhaar-gave");
+        draft._newCustomer = false;
+        draft.customer_name = "";
+        renderFields("udhaar-gave", draft);
+      });
+      wrap.appendChild(input);
+      wrap.appendChild(back);
+      setTimeout(function () { input.focus(); }, 0);
+      return wrap;
+    }
+    var select = document.createElement("select");
+    select.id = "field-customer";
+    var blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = t("customerChuniye");
+    select.appendChild(blank);
+    var names = customersAZ();
+    var wanted = row && row.customer_name ? String(row.customer_name).trim() : "";
+    var match = "";
+    if (wanted) {
+      for (var i = 0; i < names.length; i++) {
+        if (String(names[i]).trim().toLowerCase() === wanted.toLowerCase()) {
+          match = names[i];
+          break;
+        }
+      }
+      if (!match) {
+        names.unshift(wanted);
+        match = wanted;
+      }
+    }
+    names.forEach(function (name) {
+      var option = document.createElement("option");
+      option.value = name;
+      option.textContent = name;
+      select.appendChild(option);
+    });
+    var add = document.createElement("option");
+    add.value = "__new__";
+    add.textContent = t("nayaCustomer");
+    select.appendChild(add);
+    select.value = match;
+    select.addEventListener("change", function () {
+      if (select.value !== "__new__") return;
+      var draft = draftRow("udhaar-gave");
+      draft._newCustomer = true;
+      draft.customer_name = "";
+      renderFields("udhaar-gave", draft);
+    });
+    wrap.appendChild(select);
+    return wrap;
+  }
+
+  function nameSelect(label, names, selected, onChange) {
+    var wrap = document.createElement("label");
+    wrap.className = "field";
+    wrap.appendChild(document.createTextNode(label));
+    var select = document.createElement("select");
+    select.id = "field-customer";
+    var blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = t("chuniye");
+    select.appendChild(blank);
+    var list = (names || []).slice();
+    if (selected && list.indexOf(selected) < 0) list.unshift(selected);
+    list.forEach(function (name) {
+      var option = document.createElement("option");
+      option.value = name;
+      option.textContent = name;
+      select.appendChild(option);
+    });
+    select.value = selected || "";
+    if (onChange) select.addEventListener("change", onChange);
+    wrap.appendChild(select);
+    return wrap;
+  }
+
+  function paidSelect(selected) {
+    var wrap = document.createElement("label");
+    wrap.className = "field";
+    wrap.appendChild(document.createTextNode(t("paise")));
+    var select = document.createElement("select");
+    select.id = "field-paid";
+    [["paid", t("deDiye")], ["baaki", t("baakiWord")]].forEach(function (pair) {
+      var option = document.createElement("option");
+      option.value = pair[0];
+      option.textContent = pair[1];
+      select.appendChild(option);
+    });
+    select.value = String(selected || "").toLowerCase() === "baaki" ? "baaki" : "paid";
+    wrap.appendChild(select);
+    return wrap;
+  }
+
+  function detailForName(name) {
+    var key = String(name || "").trim().toLowerCase();
+    var found = hub.customerByName && hub.customerByName[key];
+    if (!found) return null;
+    return hub.details[found.id] || null;
+  }
+
+  function udhaarTargets(customerName, selectedId) {
+    var detail = detailForName(customerName);
+    var rows = (detail && detail.rows) || [];
+    var open = [];
+    var chosen = null;
+    var total = 0;
+    rows.forEach(function (row) {
+      if (row.type && row.type !== "gave") return;
+      if (Number(row.baaki) > 0.001) {
+        open.push(row);
+        total += Number(row.baaki);
+      }
+      if (selectedId && String(row.id) === String(selectedId)) chosen = row;
+    });
+    total = Math.round(total * 100) / 100;
+    if (chosen && open.every(function (row) { return String(row.id) !== String(chosen.id); })) {
+      open.push(chosen);
+    }
+    open.sort(function (a, b) {
+      var left = String(a.created_at || "");
+      var right = String(b.created_at || "");
+      if (left !== right) return left < right ? -1 : 1;
+      return Number(a.id) - Number(b.id);
+    });
+    var wrap = document.createElement("label");
+    wrap.className = "field";
+    wrap.appendChild(document.createTextNode(t("kisUdhaar")));
+    wrap.open = open;
+    var select = document.createElement("select");
+    select.id = "field-against";
+    var blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = t("apneAapOpt").replace("X", plainNum(total));
+    select.appendChild(blank);
+    open.forEach(function (row) {
+      var option = document.createElement("option");
+      option.value = String(row.id);
+      option.textContent = dayLabel(row.created_at) + " · " + (row.item_name || "—") + " × " + plainNum(row.qty) + " · " + t("baakiWord") + " " + inr(row.baaki);
+      select.appendChild(option);
+    });
+    var selected = selectedId ? String(selectedId) : "";
+    select.value = open.some(function (row) { return String(row.id) === selected; }) ? selected : "";
+    select.addEventListener("change", function () {
+      var amount = document.getElementById("field-amount");
+      if (!amount) return;
+      if (!select.value) {
+        amount.value = numberText(total);
+        return;
+      }
+      for (var i = 0; i < open.length; i++) {
+        if (String(open[i].id) === select.value) {
+          amount.value = numberText(open[i].baaki);
+          return;
+        }
+      }
+    });
+    wrap.appendChild(select);
+    return { field: wrap, totalText: numberText(total), open: open };
+  }
+
+  function udhaarChoice(active) {
+    var bar = document.createElement("div");
+    bar.className = "choice";
+    [["udhaar-gave", "udhaarDiya"], ["udhaar-got", "paiseMile"]].forEach(function (pair) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.textContent = t(pair[1]);
+      if (pair[0] === active) button.className = "on";
+      button.addEventListener("click", function () {
+        if (!form || form.tab === pair[0]) return;
+        var draft = draftRow(form.tab);
+        form.tab = pair[0];
+        document.getElementById("sheet-title").textContent = t(formTitleKey(pair[0])) + t(form.id ? "formEdit" : "formNew");
+        renderFields(form.tab, draft);
+        if (lastAsk) showAsk(lastAsk);
+      });
+      bar.appendChild(button);
+    });
+    return bar;
+  }
+
+  function renderFields(tab, row) {
+    var box = document.getElementById("sheet-fields");
+    box.textContent = "";
+    if (tab === "stock") {
+      box.appendChild(fieldInput("name", t("naam"), row ? (row._draft ? row.name : row.name) : ""));
+      box.appendChild(fieldInput("qty", t("kitne"), fieldShown(row, "qty"), "number"));
+      box.appendChild(fieldInput("cp", t("kharidEk"), fieldShown(row, "cp"), "number"));
+      box.appendChild(fieldInput("sp", t("bechneEk"), fieldShown(row, "sp"), "number"));
+      box.appendChild(fieldInput("low_alert", t("alertKitne"), fieldShown(row, "low_alert"), "number"));
+      syncTotal(tab);
+      return;
+    }
+    if (tab === "sales" || tab === "returns") {
+      var price = "";
+      if (row && row._draft) price = row.price || "";
+      else if (row) {
+        var unit = unitPrice(row);
+        price = unit == null ? "" : numberText(unit);
+      }
+      box.appendChild(itemSelect(t(tab === "sales" ? "kyaBecha" : "kyaWapas"), row ? row.item_name : ""));
+      box.appendChild(fieldInput("qty", t("kitne"), fieldShown(row, "qty"), "number"));
+      box.appendChild(fieldInput("price", t("daamEk"), price, "number"));
+      if (tab === "sales") box.appendChild(modeSelect(row ? row.mode : "cash"));
+      watchTotal(tab);
+      return;
+    }
+    if (tab === "udhaar-gave" || tab === "udhaar-got") {
+      box.appendChild(udhaarChoice(tab));
+      if (tab === "udhaar-gave") {
+        var gavePrice = "";
+        if (row && row._draft) gavePrice = row.price || "";
+        else if (row && row.type === "gave") {
+          var gaveUnit = unitPrice(row);
+          gavePrice = gaveUnit == null ? "" : numberText(gaveUnit);
+        }
+        box.appendChild(gaveCustomerField(row));
+        box.appendChild(itemSelect(t("saaman"), row && row.item_name ? row.item_name : ""));
+        box.appendChild(fieldInput("qty", t("kitne"), row && row._draft ? textOf(row, "qty") : (row && row.qty != null ? numberText(row.qty) : ""), "number"));
+        box.appendChild(fieldInput("price", t("daamEk"), gavePrice, "number"));
+        watchTotal(tab);
+        return;
+      }
+      box.appendChild(nameSelect(t("customer"), hub.customerNames || namesOf(hub.customers), textOf(row, "customer_name"), function () {
+        var name = readText("customer");
+        ensureCustomerDetail(name).then(function () {
+          if (!form || form.tab !== "udhaar-got") return;
+          renderFields("udhaar-got", {
+            _draft: true,
+            customer_name: name,
+            amount: "",
+            against_id: ""
+          });
+        });
+      }));
+      var picked = udhaarTargets(textOf(row, "customer_name"), row && row.against_id);
+      box.appendChild(picked.field);
+      var gotAmount = picked.totalText;
+      if (row && row.against_id) {
+        for (var pi = 0; pi < ((picked && picked.open) || []).length; pi++) {
+          if (String(picked.open[pi].id) === String(row.against_id)) {
+            gotAmount = numberText(picked.open[pi].baaki);
+            break;
+          }
+        }
+      }
+      if (row && row._draft && row.amount !== "") gotAmount = row.amount;
+      else if (row && !row._draft && row.type === "got") gotAmount = numberText(row.amount);
+      else if (row && !row._draft && row.against_id && row.amount != null && row.amount !== "") gotAmount = numberText(row.amount);
+      box.appendChild(fieldInput("amount", t("rakamRupee"), gotAmount, "number"));
+      syncTotal(tab);
+      return;
+    }
+    if (tab === "purchase") {
+      var costText = "";
+      if (row && row._draft) costText = textOf(row, "cost");
+      else if (row && row.cost != null) costText = numberText(row.cost);
+      box.appendChild(suggestInput("supplier", t("supplier"), textOf(row, "supplier_name"), hub.supplierNames || namesOf(hub.suppliers)));
+      box.appendChild(suggestInput("item", t("saaman"), textOf(row, "item_name"), stockItems.map(function (item) { return item.name; })));
+      box.appendChild(fieldInput("qty", t("kitne"), row && row._draft ? textOf(row, "qty") : (row && row.qty != null ? numberText(row.qty) : ""), "number"));
+      box.appendChild(fieldInput("cost", t("kulKeemat"), costText, "number"));
+      box.appendChild(paidSelect(row && row.paid ? row.paid : "paid"));
+      syncTotal(tab);
+      return;
+    }
+    if (tab === "payment") {
+      var payAmount = "";
+      if (row && row._draft) payAmount = textOf(row, "amount");
+      else if (row && row.amount != null) payAmount = numberText(row.amount);
+      box.appendChild(fieldInput("amount", t("rakamRupee"), payAmount, "number"));
+      syncTotal(tab);
+      return;
+    }
+    box.appendChild(fieldInput("category", t("kharchaKya"), row ? row.category || "" : ""));
+    box.appendChild(fieldInput("amount", t("rakamRupee"), fieldShown(row, "amount"), "number"));
+    box.appendChild(fieldInput("note", t("note"), row && row.note ? row.note : ""));
+    syncTotal(tab);
+  }
+
+  function syncTotal(tab) {
+    var box = document.getElementById("sheet-total");
+    if (!box) return;
+    var show = tab === "sales" || tab === "returns" || tab === "udhaar-gave";
+    if (!show) {
+      box.hidden = true;
+      box.textContent = "";
+      return;
+    }
+    var qtyVal = readNumber("qty");
+    var priceVal = readNumber("price");
+    var qty = typeof qtyVal === "number" ? qtyVal : 0;
+    var price = typeof priceVal === "number" ? priceVal : 0;
+    box.hidden = false;
+    box.textContent = "";
+    var left = document.createElement("span");
+    left.textContent = t("kul") + " · " + plainNum(qty) + " × " + inr(price);
+    var right = document.createElement("strong");
+    right.textContent = inr(Math.round(qty * price * 100) / 100);
+    box.appendChild(left);
+    box.appendChild(right);
+  }
+
+  function watchTotal(tab) {
+    ["qty", "price"].forEach(function (key) {
+      var el = document.getElementById("field-" + key);
+      if (!el) return;
+      var run = function () { syncTotal(tab); };
+      el.addEventListener("input", run);
+      el.addEventListener("change", run);
+    });
+    var item = document.getElementById("field-item");
+    if (item) item.addEventListener("change", function () { syncTotal(tab); });
+    syncTotal(tab);
+  }
+
+  function originalBody(tab, row) {
+    if (tab === "udhaar-gave") {
+      var gave = { customer: row.customer_name, item: row.item_name, qty: Number(row.qty) };
+      var gavePrice = unitPrice(row);
+      if (gavePrice != null && isFinite(gavePrice)) gave.price = gavePrice;
+      return gave;
+    }
+    if (tab === "udhaar-got") {
+      var got = { customer: row.customer_name, amount: Number(row.amount) };
+      if (row.against_id) got.against_id = Number(row.against_id);
+      return got;
+    }
+    if (tab === "purchase") {
+      return {
+        supplier: row.supplier_name,
+        item: row.item_name,
+        qty: Number(row.qty),
+        cost: Number(row.cost),
+        paid: String(row.paid).toLowerCase() === "baaki" ? "baaki" : "paid"
+      };
+    }
+    if (tab === "payment") {
+      return { supplier: row.supplier_name, amount: Number(row.amount) };
+    }
+    if (tab === "sales" || tab === "returns") {
+      var body = { item: row.item_name, qty: Number(row.qty) };
+      var price = unitPrice(row);
+      if (price != null && isFinite(price)) body.price = price;
+      if (tab === "sales") body.mode = row.mode || "cash";
+      return body;
+    }
+    var expense = { category: row.category, amount: Number(row.amount) };
+    if (row.note) expense.note = row.note;
+    return expense;
+  }
+
+  function readNumber(key) {
+    var el = document.getElementById("field-" + key);
+    if (!el) return undefined;
+    var text = el.value.trim();
+    if (text === "") return undefined;
+    var num = Number(text);
+    return isFinite(num) ? num : text;
+  }
+
+  function readText(key) {
+    var el = document.getElementById("field-" + key);
+    return el ? el.value.trim() : "";
+  }
+
+  function formBody(tab) {
+    if (tab === "stock") {
+      var item = { name: readText("name") };
+      ["qty", "cp", "sp", "low_alert"].forEach(function (key) {
+        var value = readNumber(key);
+        if (value !== undefined) item[key] = value;
+      });
+      return item;
+    }
+    if (tab === "sales" || tab === "returns") {
+      var body = { item: readText("item") };
+      var qty = readNumber("qty");
+      var price = readNumber("price");
+      if (qty !== undefined) body.qty = qty;
+      if (price !== undefined) body.price = price;
+      if (tab === "sales") body.mode = readText("mode") || "cash";
+      return body;
+    }
+    if (tab === "udhaar-gave") {
+      var gave = { customer: canonicalCustomer(readGaveCustomer()), item: readText("item") };
+      var gaveQty = readNumber("qty");
+      var gavePrice = readNumber("price");
+      if (gaveQty !== undefined) gave.qty = gaveQty;
+      if (gavePrice !== undefined) gave.price = gavePrice;
+      return gave;
+    }
+    if (tab === "udhaar-got") {
+      var got = { customer: readText("customer") };
+      var gotAmount = readNumber("amount");
+      var against = readText("against");
+      if (gotAmount !== undefined) got.amount = gotAmount;
+      if (against) got.against_id = Number(against);
+      return got;
+    }
+    if (tab === "purchase") {
+      var purchase = {
+        supplier: readText("supplier"),
+        item: readText("item"),
+        paid: readText("paid") || "paid"
+      };
+      var buyQty = readNumber("qty");
+      var buyCost = readNumber("cost");
+      if (buyQty !== undefined) purchase.qty = buyQty;
+      if (buyCost !== undefined) purchase.cost = buyCost;
+      return purchase;
+    }
+    if (tab === "payment") {
+      var payment = { supplier: form && form.fixedSupplier ? form.fixedSupplier : "" };
+      var payAmount = readNumber("amount");
+      if (payAmount !== undefined) payment.amount = payAmount;
+      return payment;
+    }
+    var expense = { category: readText("category") };
+    var amount = readNumber("amount");
+    var note = readText("note");
+    if (amount !== undefined) expense.amount = amount;
+    if (note) expense.note = note;
+    return expense;
+  }
+
+  function closeForm() {
+    form = null;
+    saving = false;
+    document.getElementById("sheet").hidden = true;
+    document.getElementById("sheet-save").disabled = false;
+    var total = document.getElementById("sheet-total");
+    if (total) {
+      total.hidden = true;
+      total.textContent = "";
+    }
+    clearAsk();
+  }
+
+  function markNew(tab, id, kind) {
+    highlightTab = tab;
+    highlightId = id;
+    highlightKind = kind || "";
+    clearTimeout(highlightTimer);
+    highlightTimer = setTimeout(function () {
+      highlightId = null;
+      highlightTab = null;
+      highlightKind = "";
+      if (currentTab !== tab) return;
+      if (tab === "udhaar" || tab === "purchases") renderParty();
+      else renderScreen();
+    }, 4000);
+  }
+
+  function refreshCurrent() {
+    stockReady = false;
+    hub.customerNamesReady = false;
+    hub.supplierNamesReady = false;
+    loadSummary();
+    if (LEDGERS[currentTab]) loadLedger(currentTab, false);
+    else if (currentTab === "udhaar" || currentTab === "purchases") loadParty(false);
+  }
+
+  function onSaved(tab, data) {
+    closeForm();
+    if (data && data.id != null && data.table) showUndo(data.message || t("savedFallback"), data.table, data.id);
+    else if (data && data.message) showToast(data.message);
+    else showToast(null, "savedFallback");
+    markNew(currentTab, data && data.id, data && data.table || "");
+    refreshCurrent();
+  }
+
+  function formTitleKey(tab) {
+    if (SCREEN[tab]) return SCREEN[tab].titleKey;
+    if (tab === "udhaar-gave") return "udhaarDiyaBtn";
+    if (tab === "udhaar-got") return "paiseMile";
+    if (tab === "purchase") return "kharid";
+    if (tab === "payment") return "paymentDiya";
+    return "add";
+  }
+
+  function openForm(tab, row) {
+    var jobs = [];
+    if (tab === "sales" || tab === "returns" || tab === "udhaar-gave" || tab === "purchase") jobs.push(ensureStock());
+    if (tab === "udhaar-gave" || tab === "udhaar-got") jobs.push(ensureCustomers());
+    if (tab === "purchase") jobs.push(ensureSuppliers());
+    var ready = Promise.all(jobs).then(function () {
+      var name = row && (row.customer_name || row.customer);
+      if (tab === "udhaar-got" && name) return ensureCustomerDetail(name);
+      return null;
+    });
+    ready.then(function () {
+      var editing = !!(row && row.id);
+      var tables = {
+        sales: "sales",
+        returns: "returns",
+        expenses: "expenses",
+        "udhaar-gave": "udhaar",
+        "udhaar-got": "udhaar",
+        purchase: "purchases",
+        payment: "supplier_payments"
+      };
+      form = {
+        tab: tab,
+        originalTab: tab,
+        id: editing ? row.id : null,
+        deleteTable: tables[tab] || null,
+        fixedSupplier: row && row.supplier_name ? row.supplier_name : "",
+        original: editing && tab !== "stock" ? originalBody(tab, row) : null
+      };
+      document.getElementById("sheet-title").textContent = t(formTitleKey(tab)) + t(editing ? "formEdit" : "formNew");
+      clearAsk();
+      renderFields(tab, row);
+      document.getElementById("sheet").hidden = false;
+      document.getElementById("sheet-save").disabled = false;
+    }).catch(function () {
+      showToast(null, "server");
+    });
+  }
+
+  function postLedger(tab, body) {
+    var url = tab === "stock" && form && form.id ? "/api/items/" + form.id : POST_URL[tab];
+    var method = tab === "stock" && form && form.id ? "PUT" : "POST";
+    return sendJson(url, method, body).then(function (result) {
+      if (!result.ok || !result.data) return { status: "error" };
+      return result.data;
+    });
+  }
+
+  function deleteRow(tab, id, table) {
+    var name = table || (form && form.deleteTable) || DELETE_TABLE[tab];
+    return sendJson("/api/" + name + "/" + id, "DELETE").then(function (result) {
+      if (!result.data) return { status: "error" };
+      return result.data;
+    });
+  }
+
+  function submitForm() {
+    if (!form || saving) return;
+    saving = true;
+    document.getElementById("sheet-save").disabled = true;
+    clearAsk();
+    var tab = form.tab;
+    var restoreTab = form.originalTab || tab;
+    var body = formBody(tab);
+    var original = form.original;
+    var editId = form.id;
+    var done = function () {
+      saving = false;
+      var save = document.getElementById("sheet-save");
+      if (save) save.disabled = false;
+    };
+    if (tab === "udhaar-gave" && !String(body.customer || "").trim()) {
+      done();
+      showAsk({ questionKey: "needCustomer" });
+      return;
+    }
+    var afterPost = function (data) {
+      if (data.status === "saved") {
+        done();
+        onSaved(tab, data);
+        return;
+      }
+      done();
+      showAsk(data);
+    };
+
+    if (editId && tab !== "stock") {
+      deleteRow(tab, editId).then(function (deleted) {
+        if (deleted.status !== "deleted") {
+          done();
+          showAsk(deleted);
+          return;
+        }
+        return postLedger(tab, body).then(function (created) {
+          if (created.status === "saved") {
+            done();
+            onSaved(tab, created);
+            return;
+          }
+          return postLedger(restoreTab, original).then(function (restored) {
+            if (form && restored.status === "saved") {
+              form.id = restored.id;
+              form.original = original;
+            }
+            done();
+            showAsk(created);
+            refreshCurrent();
+          });
+        });
+      }).catch(function () {
+        done();
+        showAsk({ status: "error" });
+      });
+      return;
+    }
+
+    postLedger(tab, body).then(afterPost).catch(function () {
+      done();
+      showAsk({ status: "error" });
+    });
+  }
+
+  function confirmDelete(id, table) {
+    var tab = currentTab;
+    deleteRow(tab, id, table).then(function (data) {
+      confirmKey = null;
+      if (data.status === "deleted") {
+        if (data.message) showToast(data.message);
+        else showToast(null, "deletedFallback");
+        refreshCurrent();
+        return;
+      }
+      if (tab === "udhaar" || tab === "purchases") renderParty();
+      else renderScreen();
+      if (data.question) showToast(data.question);
+      else showToast(null, "server");
+    }).catch(function () {
+      confirmKey = null;
+      if (tab === "udhaar" || tab === "purchases") renderParty();
+      else renderScreen();
+      showToast(null, "server");
+    });
+  }
+
+  function resetFilters(tab) {
+    clearTimeout(searchTimer);
+    filters.q = "";
+    filters.stock = "all";
+    filters.party = "baaki";
+    filters.udhaarView = "people";
+    filters.buyView = "sups";
+    setToday();
+  }
+
   function showTab(tab) {
+    resetFilters(tab);
+    currentTab = tab;
+    confirmKey = null;
+    partyPage = "list";
+    partyId = null;
+    hub.personReady = false;
+    if (LEDGERS[tab]) view = { ready: false, rows: [], data: null, meta: null };
     var home = tab === "home";
+    var ledger = !!LEDGERS[tab];
+    var party = tab === "udhaar" || tab === "purchases";
     document.getElementById("home").hidden = !home;
-    document.getElementById("later").hidden = home;
-    if (!home) {
-      document.getElementById("later-title").textContent = TABS[tab];
+    document.getElementById("screen").hidden = !(ledger || party);
+    document.getElementById("ledger-view").hidden = !ledger;
+    document.getElementById("party-view").hidden = !party;
+    document.getElementById("later").hidden = home || ledger || party;
+    document.getElementById("float-mic").hidden = home;
+    if (!home && !ledger && !party) {
+      document.getElementById("later-title").textContent = t(TAB_KEY[tab]);
     }
     var buttons = document.querySelectorAll(".nav button");
     for (var i = 0; i < buttons.length; i++) {
@@ -165,12 +2170,28 @@
       if (active) buttons[i].setAttribute("aria-current", "page");
       else buttons[i].removeAttribute("aria-current");
     }
+    if (ledger) loadLedger(tab, false);
+    if (party) loadParty(false);
   }
 
   document.getElementById("hisaab").addEventListener("click", sayHisaab);
   document.getElementById("mic").addEventListener("click", function () {
-    showToast("Mic jaldi aa raha hai");
+    showToast(null, "micSoon");
   });
+  document.getElementById("float-mic").addEventListener("click", function () {
+    showToast(null, "micSoon");
+  });
+  document.getElementById("lang").addEventListener("click", function () {
+    lang = lang === "hl" ? "hi" : "hl";
+    try { localStorage.setItem("bolkar-lang", lang); } catch (error) {}
+    renderAll();
+  });
+  document.getElementById("add-row").addEventListener("click", function () {
+    if (LEDGERS[currentTab]) openForm(currentTab, null);
+  });
+  document.getElementById("sheet-close").addEventListener("click", closeForm);
+  document.getElementById("sheet-save").addEventListener("click", submitForm);
+  document.getElementById("toast-undo").addEventListener("click", doUndo);
 
   var navButtons = document.querySelectorAll(".nav button");
   for (var i = 0; i < navButtons.length; i++) {
@@ -179,11 +2200,1272 @@
     });
   }
 
-  window.addEventListener("focus", loadSummary);
+  function refreshOpen() {
+    refreshCurrent();
+  }
+
+  window.addEventListener("focus", refreshOpen);
   document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "visible") loadSummary();
+    if (document.visibilityState === "visible") refreshOpen();
   });
 
-  renderMessages();
+  var UDHAAR_ALL = {
+    minW: "1080px",
+    grid: "minmax(156px, 1.1fr) minmax(100px, 1.2fr) minmax(110px, 1.4fr) repeat(5, minmax(64px, 0.8fr)) minmax(108px, 0.95fr) 112px",
+    cols: [
+      { key: "date" },
+      { key: "customer" },
+      { key: "saaman" },
+      { key: "kitne", align: "right" },
+      { key: "daamEk", align: "right" },
+      { key: "kul", align: "right" },
+      { key: "mila", align: "right" },
+      { key: "baakiWord", align: "right" },
+      { key: "status" }
+    ]
+  };
+  var UDHAAR_ONE = {
+    minW: "960px",
+    grid: "minmax(156px, 1.1fr) minmax(120px, 1.4fr) repeat(5, minmax(64px, 0.8fr)) minmax(108px, 0.95fr) 112px",
+    cols: [
+      { key: "date" },
+      { key: "saaman" },
+      { key: "kitne", align: "right" },
+      { key: "daamEk", align: "right" },
+      { key: "kul", align: "right" },
+      { key: "mila", align: "right" },
+      { key: "baakiWord", align: "right" },
+      { key: "status" }
+    ]
+  };
+  var BUY_TODAY = {
+    minW: "800px",
+    grid: "minmax(108px, 0.9fr) minmax(100px, 1.2fr) minmax(110px, 1.5fr) minmax(56px, 0.7fr) minmax(72px, 0.9fr) minmax(72px, 0.8fr) 112px",
+    cols: [
+      { key: "samay" },
+      { key: "supplier" },
+      { key: "saaman" },
+      { key: "kitne", align: "right" },
+      { key: "kul", align: "right" },
+      { key: "status" }
+    ]
+  };
+  var BUY_HIST = {
+    minW: "780px",
+    grid: "minmax(156px, 1.1fr) minmax(120px, 1.5fr) repeat(3, minmax(64px, 0.9fr)) minmax(72px, 0.8fr) 112px",
+    cols: [
+      { key: "date" },
+      { key: "saaman" },
+      { key: "kitne", align: "right" },
+      { key: "daamEk", align: "right" },
+      { key: "rakam", align: "right" },
+      { key: "status" }
+    ]
+  };
+
+  function rowFresh(table, id) {
+    return highlightTab === currentTab && String(highlightId) === String(id) && (!highlightKind || highlightKind === table);
+  }
+
+  function editParty(row) {
+    if (row.table === "udhaar") openForm(row.type === "got" ? "udhaar-got" : "udhaar-gave", row);
+    else if (row.table === "supplier_payments") openForm("payment", row);
+    else openForm("purchase", row);
+  }
+
+  function partyHead(title, onAdd) {
+    var head = document.createElement("div");
+    head.className = "screen-head";
+    var heading = document.createElement("h2");
+    heading.textContent = title;
+    head.appendChild(heading);
+    if (!onAdd) return head;
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "add-row";
+    button.textContent = t("add");
+    button.addEventListener("click", onAdd);
+    head.appendChild(button);
+    return head;
+  }
+
+  function backButton(labelKey, onClick) {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "back-btn";
+    button.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg>';
+    button.appendChild(document.createTextNode(t(labelKey)));
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  function avatar(name, kind, large) {
+    var el = document.createElement("span");
+    el.className = "avatar " + kind + (large ? " lg" : "");
+    var letter = String(name || "").trim().charAt(0);
+    el.textContent = letter ? letter.toUpperCase() : "·";
+    return el;
+  }
+
+  function totalCard(label, value) {
+    var card = document.createElement("div");
+    card.className = "total-card";
+    var span = document.createElement("span");
+    span.textContent = label;
+    var strong = document.createElement("strong");
+    strong.textContent = value;
+    card.appendChild(span);
+    card.appendChild(strong);
+    return card;
+  }
+
+  function miniCard(label, value, color) {
+    var card = document.createElement("div");
+    card.className = "mini";
+    var span = document.createElement("span");
+    span.textContent = label;
+    var strong = document.createElement("strong");
+    strong.style.color = color;
+    strong.textContent = value;
+    card.appendChild(span);
+    card.appendChild(strong);
+    return card;
+  }
+
+  function outlineBtn(label, tone, onClick) {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "outline-btn " + tone;
+    button.textContent = label;
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  function blockLabel(key) {
+    var heading = document.createElement("h3");
+    heading.className = "block-label";
+    heading.textContent = t(key);
+    return heading;
+  }
+
+  function personButton(name, sub, side, color, kind, onClick) {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "person";
+    button.appendChild(avatar(name, kind, false));
+    var main = document.createElement("span");
+    main.className = "person-main";
+    var title = document.createElement("span");
+    title.className = "person-name";
+    title.textContent = name;
+    main.appendChild(title);
+    if (sub) {
+      var note = document.createElement("span");
+      note.className = "person-sub";
+      note.textContent = sub;
+      main.appendChild(note);
+    }
+    var amount = document.createElement("span");
+    amount.className = "person-side";
+    amount.style.color = color;
+    amount.textContent = side;
+    button.appendChild(main);
+    button.appendChild(amount);
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  function openPerson(id) {
+    partyPage = "person";
+    partyId = id;
+    confirmKey = null;
+    hub.personReady = false;
+    hub.personRows = [];
+    hub.personPays = [];
+    hub.personMore = false;
+    hub.personTotal = 0;
+    loadParty(false);
+  }
+
+  function backList() {
+    partyPage = "list";
+    partyId = null;
+    confirmKey = null;
+    hub.personReady = false;
+    loadParty(false);
+  }
+
+  function sectionTitle(text) {
+    var heading = document.createElement("h3");
+    heading.className = "block-label";
+    heading.textContent = text;
+    return heading;
+  }
+
+  function moreButton(total, loaded, onClick) {
+    var left = Math.max(Number(total) - loaded, 0);
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "more-btn";
+    button.textContent = t("moreBtn").replace("N", String(Math.min(20, left || 20))).replace("T", String(total));
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  function entryRow(api) {
+    return {
+      id: api.id,
+      customer_id: api.customer_id,
+      customer_name: api.customer,
+      item_name: api.item,
+      qty: api.qty,
+      price: api.price,
+      amount: api.amount,
+      mila: api.mila,
+      baaki: api.baaki,
+      status: api.status,
+      created_at: api.created_at,
+      table: "udhaar",
+      type: "gave"
+    };
+  }
+
+  function cardPrice(row) {
+    if (row.price != null && row.price !== "") {
+      var given = Number(row.price);
+      if (isFinite(given)) return given;
+    }
+    return unitPrice(row);
+  }
+
+  function uBox(label, value, color) {
+    var box = document.createElement("div");
+    box.className = "u-box";
+    var span = document.createElement("span");
+    span.textContent = label;
+    var strong = document.createElement("strong");
+    if (color) strong.style.color = color;
+    strong.textContent = value;
+    box.appendChild(span);
+    box.appendChild(strong);
+    return box;
+  }
+
+  function payFull(row) {
+    sendJson("/api/udhaar/got", "POST", {
+      customer: row.customer_name,
+      amount: Number(row.baaki),
+      against_id: row.id
+    }).then(function (result) {
+      var data = result.data || {};
+      if (data.status === "saved") {
+        markNew(currentTab, data.id, data.table || "udhaar");
+        showUndo(data.message || t("savedFallback"), data.table, data.id);
+        refreshCurrent();
+        return;
+      }
+      if (data.question) showToast(data.question);
+      else showToast(null, "server");
+    }).catch(function () {
+      showToast(null, "server");
+    });
+  }
+
+  function udhaarCard(row, withName) {
+    if (confirmKey === row.table + ":" + row.id) return confirmBar(row);
+    var baaki = Number(row.baaki);
+    var done = !(baaki > 0.001);
+    var card = document.createElement("article");
+    card.className = "u-card" + (done ? " done" : "") + (rowFresh("udhaar", row.id) ? " is-new" : "");
+    var top = document.createElement("div");
+    top.className = "u-card-top";
+    var copy = document.createElement("div");
+    copy.className = "u-card-copy";
+    var title = document.createElement("div");
+    title.className = "u-card-title";
+    var itemBit = (row.item_name || "—") + " × " + plainNum(row.qty);
+    title.textContent = withName ? (row.customer_name || "—") + " · " + itemBit : itemBit;
+    var sub = document.createElement("div");
+    sub.className = "u-card-sub";
+    var price = cardPrice(row);
+    sub.textContent = dayLabel(row.created_at) + " · " + (price == null ? "—" : inr(price)) + " " + t("ekKa");
+    copy.appendChild(title);
+    copy.appendChild(sub);
+    var status = udhaarStatus(row);
+    var pill = document.createElement("span");
+    pill.className = "u-pill";
+    pill.style.color = status.color;
+    pill.style.background = status.bg;
+    pill.textContent = t(status.key);
+    top.appendChild(copy);
+    top.appendChild(pill);
+    card.appendChild(top);
+    var boxes = document.createElement("div");
+    boxes.className = "u-boxes";
+    boxes.appendChild(uBox(t("kulUdhaar"), inr(row.amount)));
+    boxes.appendChild(uBox(t("mila"), inr(row.mila), "#0B6B3A"));
+    boxes.appendChild(uBox(t("baakiWord"), inr(done ? 0 : row.baaki), done ? "#0B6B3A" : "#B42318"));
+    card.appendChild(boxes);
+    if (!done) {
+      var actions = document.createElement("div");
+      actions.className = "u-actions";
+      var pay = document.createElement("button");
+      pay.type = "button";
+      pay.className = "u-pay";
+      pay.textContent = t("paidFull").replace("X", inr(row.baaki));
+      pay.addEventListener("click", function () { payFull(row); });
+      var part = document.createElement("button");
+      part.type = "button";
+      part.className = "u-part";
+      part.textContent = t("thoda");
+      part.addEventListener("click", function () {
+        openForm("udhaar-got", {
+          customer_name: row.customer_name,
+          against_id: row.id,
+          amount: numberText(row.baaki)
+        });
+      });
+      actions.appendChild(pay);
+      actions.appendChild(part);
+      card.appendChild(actions);
+    }
+    var tools = document.createElement("div");
+    tools.className = "u-tools";
+    tools.appendChild(iconButton(t("badlo"), "edit", pencilSvg, function () { editParty(row); }));
+    tools.appendChild(iconButton(t("hatao"), "del", binSvg, function () {
+      confirmKey = row.table + ":" + row.id;
+      renderParty();
+    }));
+    card.appendChild(tools);
+    return card;
+  }
+
+  function historyRows(detail) {
+    var name = detail.supplier.name;
+    return (detail.rows || []).map(function (row) {
+      if (row.kind === "payment") {
+        return {
+          id: row.id,
+          table: "supplier_payments",
+          kind: "payment",
+          amount: row.amount,
+          created_at: row.created_at,
+          supplier_name: name
+        };
+      }
+      return {
+        id: row.id,
+        table: "purchases",
+        kind: "purchase",
+        item_name: row.item_name,
+        qty: row.qty,
+        cost: row.cost,
+        paid: row.paid,
+        created_at: row.created_at,
+        supplier_name: name
+      };
+    });
+  }
+
+  function paidPill(paid) {
+    var isPaid = String(paid).toLowerCase() === "paid";
+    return cell(isPaid ? t("paid") : t("baakiWord"), {
+      weight: 700,
+      pill: true,
+      color: isPaid ? "#0B6B3A" : "#A61B1B",
+      bg: isPaid ? "#DDF5E6" : "#FDE4E4"
+    });
+  }
+
+  function udhaarStatus(row) {
+    if (row.status === "pura") return { key: "puraMila", color: "#0B6B3A", bg: "#DDF5E6" };
+    if (row.status === "aadha") return { key: "aadhaMila", color: "#7A5A00", bg: "#FFF1B8" };
+    return { key: "baakiWord", color: "#A61B1B", bg: "#FDE4E4" };
+  }
+
+  function udhaarCells(row, withCustomer) {
+    var unit = unitPrice(row);
+    var status = udhaarStatus(row);
+    var cells = [cell(whenLabel(row.created_at), { color: "#586076" })];
+    if (withCustomer) cells.push(cell(row.customer_name, { weight: 700 }));
+    cells.push(cell(row.item_name || "—", { weight: 700 }));
+    cells.push(cell(row.qty == null ? "—" : plainNum(row.qty), { right: true }));
+    cells.push(cell(unit == null ? "—" : inr(unit), { right: true }));
+    cells.push(cell(inr(row.amount), { right: true, weight: 700 }));
+    cells.push(cell(inr(row.mila), { right: true, weight: 800, color: "#0B6B3A" }));
+    cells.push(Number(row.baaki) <= 0.001
+      ? cell("—", { right: true, color: "#586076" })
+      : cell(inr(row.baaki), { right: true, weight: 800, color: "#B42318" }));
+    cells.push(cell(t(status.key), { weight: 700, pill: true, color: status.color, bg: status.bg }));
+    return cells;
+  }
+
+  function todayCells(row) {
+    return [
+      cell(clock(row.created_at), { color: "#586076" }),
+      cell(row.supplier_name, { weight: 700 }),
+      cell(row.item_name, { weight: 700 }),
+      cell(plainNum(row.qty), { right: true }),
+      cell(inr(row.cost), { right: true, weight: 800 }),
+      paidPill(row.paid)
+    ];
+  }
+
+  function histCells(row) {
+    if (row.kind === "payment") {
+      return [
+        cell(whenLabel(row.created_at), { color: "#586076" }),
+        cell(t("paymentDiya"), { weight: 700, color: "#0B6B3A" }),
+        cell("—", { right: true, color: "#586076" }),
+        cell("—", { right: true, color: "#586076" }),
+        cell("−" + inr(row.amount), { right: true, weight: 800, color: "#0B6B3A" }),
+        cell(t("payment"), { weight: 700, pill: true, color: "#1D4ED8", bg: "#E3EEFF" })
+      ];
+    }
+    var qty = Number(row.qty);
+    var unit = qty ? Number(row.cost) / qty : null;
+    return [
+      cell(whenLabel(row.created_at), { color: "#586076" }),
+      cell(row.item_name || "—", { weight: 700 }),
+      cell(plainNum(row.qty), { right: true }),
+      cell(unit == null || !isFinite(unit) ? "—" : inr(unit), { right: true }),
+      cell(inr(row.cost), { right: true, weight: 800 }),
+      paidPill(row.paid)
+    ];
+  }
+
+  function dataOrConfirm(row, grid, cells) {
+    var key = row.table + ":" + row.id;
+    if (confirmKey === key) {
+      var ask = document.createElement("div");
+      ask.className = "trow is-confirm";
+      var bar = document.createElement("div");
+      bar.className = "confirm-bar";
+      var label = document.createElement("span");
+      label.textContent = t("pakka");
+      var actions = document.createElement("span");
+      actions.className = "confirm-actions";
+      var yes = document.createElement("button");
+      yes.type = "button";
+      yes.className = "confirm-btn haan";
+      yes.textContent = t("haan");
+      yes.addEventListener("click", function () { confirmDelete(row.id, row.table); });
+      var no = document.createElement("button");
+      no.type = "button";
+      no.className = "confirm-btn nahi";
+      no.textContent = t("nahi");
+      no.addEventListener("click", function () {
+        confirmKey = null;
+        renderParty();
+      });
+      actions.appendChild(yes);
+      actions.appendChild(no);
+      bar.appendChild(label);
+      bar.appendChild(actions);
+      ask.appendChild(bar);
+      return ask;
+    }
+    var line = document.createElement("div");
+    var fresh = rowFresh(row.table, row.id);
+    line.className = "trow" + (fresh ? " is-new" : "");
+    line.style.gridTemplateColumns = grid;
+    cells.forEach(function (node) { line.appendChild(node); });
+    var tools = document.createElement("span");
+    tools.className = "row-actions";
+    if (fresh) {
+      var badge = document.createElement("span");
+      badge.className = "naya";
+      badge.textContent = t("naya");
+      tools.appendChild(badge);
+    }
+    tools.appendChild(iconButton(t("badlo"), "edit", pencilSvg, function () { editParty(row); }));
+    tools.appendChild(iconButton(t("hatao"), "del", binSvg, function () {
+      confirmKey = key;
+      renderParty();
+    }));
+    line.appendChild(tools);
+    return line;
+  }
+
+  function mountTable(parent, spec, rows, cellsFor) {
+    var wrap = document.createElement("div");
+    wrap.className = "table-wrap";
+    var min = document.createElement("div");
+    min.className = "table-min";
+    min.style.minWidth = spec.minW;
+    var head = document.createElement("div");
+    head.className = "trow head";
+    head.style.gridTemplateColumns = spec.grid;
+    spec.cols.forEach(function (col) {
+      var span = document.createElement("span");
+      span.className = "th" + (col.align === "right" ? " right" : "");
+      span.textContent = t(col.key);
+      head.appendChild(span);
+    });
+    head.appendChild(document.createElement("span"));
+    min.appendChild(head);
+    if (!rows.length) {
+      var empty = document.createElement("div");
+      empty.className = "empty-row";
+      empty.textContent = t("empty");
+      min.appendChild(empty);
+    } else {
+      rows.forEach(function (row) {
+        min.appendChild(dataOrConfirm(row, spec.grid, cellsFor(row)));
+      });
+    }
+    wrap.appendChild(min);
+    parent.appendChild(wrap);
+  }
+
+  function gaveFromDetail(detail) {
+    return (detail.rows || []).map(function (row) {
+      return {
+        id: row.id,
+        type: "gave",
+        amount: row.amount,
+        qty: row.qty,
+        item_name: row.item_name,
+        created_at: row.created_at,
+        mila: row.mila,
+        baaki: row.baaki,
+        status: row.status,
+        customer_name: detail.customer.name,
+        table: "udhaar"
+      };
+    });
+  }
+
+  function paymentsFromDetail(detail) {
+    return (detail.payments || []).map(function (row) {
+      return {
+        id: row.id,
+        type: "got",
+        amount: row.amount,
+        created_at: row.created_at,
+        against_id: row.against_id,
+        against_label: row.against_label,
+        customer_name: detail.customer.name,
+        table: "udhaar"
+      };
+    }).sort(byNewest);
+  }
+
+  function heroCustomer(detail, advance) {
+    var owed = Number(detail.balance);
+    if (owed < 0) owed = 0;
+    var hero = document.createElement("div");
+    hero.className = "hero";
+    var top = document.createElement("div");
+    top.className = "hero-top";
+    top.appendChild(avatar(detail.customer.name, "cust", true));
+    var copy = document.createElement("div");
+    copy.className = "hero-copy";
+    var name = document.createElement("div");
+    name.className = "hero-name";
+    name.textContent = detail.customer.name;
+    var sub = document.createElement("div");
+    sub.className = "hero-sub";
+    sub.textContent = owed > 0 ? t("inseLena") : t("hisaabBarabar");
+    var big = document.createElement("div");
+    big.className = "hero-bal";
+    big.style.color = owed > 0 ? "#B42318" : "#0B6B3A";
+    big.textContent = inr(owed);
+    copy.appendChild(name);
+    copy.appendChild(sub);
+    copy.appendChild(big);
+    if (Number(advance) > 0.001) {
+      var extra = document.createElement("div");
+      extra.className = "hero-advance";
+      extra.textContent = t("advance") + " " + inr(advance);
+      copy.appendChild(extra);
+    }
+    top.appendChild(copy);
+    hero.appendChild(top);
+    var actions = document.createElement("div");
+    actions.className = "hero-actions";
+    actions.appendChild(outlineBtn(t("udhaarDiyaBtn"), "red", function () {
+      openForm("udhaar-gave", { customer_name: detail.customer.name });
+    }));
+    actions.appendChild(outlineBtn(t("paiseMile"), "green", function () {
+      openForm("udhaar-got", { customer_name: detail.customer.name });
+    }));
+    hero.appendChild(actions);
+    return hero;
+  }
+
+  function heroSupplier(detail) {
+    var dues = Number(detail.dues);
+    var total = (detail.purchases || []).reduce(function (sum, row) {
+      return sum + (Number(row.cost) || 0);
+    }, 0);
+    var hero = document.createElement("div");
+    hero.className = "hero";
+    var top = document.createElement("div");
+    top.className = "hero-top";
+    top.appendChild(avatar(detail.supplier.name, "sup", true));
+    var name = document.createElement("div");
+    name.className = "hero-name";
+    name.textContent = detail.supplier.name;
+    top.appendChild(name);
+    hero.appendChild(top);
+    var boxes = document.createElement("div");
+    boxes.className = "mini-stats";
+    var dueText = dues > 0 ? inr(detail.dues) : (dues === 0 ? t("zeroDue") : inr(detail.dues));
+    boxes.appendChild(miniCard(t("inkoDena"), dueText, dues > 0 ? "#B42318" : "#0B6B3A"));
+    boxes.appendChild(miniCard(t("kulKharid"), inr(total), "#141A2E"));
+    hero.appendChild(boxes);
+    var actions = document.createElement("div");
+    actions.className = "hero-actions";
+    actions.appendChild(outlineBtn(t("addBuy"), "purple", function () {
+      openForm("purchase", { supplier_name: detail.supplier.name });
+    }));
+    actions.appendChild(outlineBtn(t("paymentDiya"), "green", function () {
+      openForm("payment", { supplier_name: detail.supplier.name, amount: detail.dues });
+    }));
+    hero.appendChild(actions);
+    return hero;
+  }
+
+  function supplierHistory(detail) {
+    var name = detail.supplier.name;
+    var rows = [];
+    (detail.purchases || []).forEach(function (row) {
+      rows.push({
+        id: row.id,
+        table: "purchases",
+        kind: "purchase",
+        item_name: row.item_name,
+        qty: row.qty,
+        cost: row.cost,
+        paid: row.paid,
+        created_at: row.created_at,
+        supplier_name: name
+      });
+    });
+    (detail.payments || []).forEach(function (row) {
+      rows.push({
+        id: row.id,
+        table: "supplier_payments",
+        kind: "payment",
+        amount: row.amount,
+        created_at: row.created_at,
+        supplier_name: name
+      });
+    });
+    rows.sort(byNewest);
+    return rows;
+  }
+
+  function confirmBar(row) {
+    var ask = document.createElement("div");
+    ask.className = "trow is-confirm";
+    var bar = document.createElement("div");
+    bar.className = "confirm-bar";
+    var label = document.createElement("span");
+    label.textContent = t("pakka");
+    var actions = document.createElement("span");
+    actions.className = "confirm-actions";
+    var yes = document.createElement("button");
+    yes.type = "button";
+    yes.className = "confirm-btn haan";
+    yes.textContent = t("haan");
+    yes.addEventListener("click", function () { confirmDelete(row.id, row.table); });
+    var no = document.createElement("button");
+    no.type = "button";
+    no.className = "confirm-btn nahi";
+    no.textContent = t("nahi");
+    no.addEventListener("click", function () {
+      confirmKey = null;
+      renderParty();
+    });
+    actions.appendChild(yes);
+    actions.appendChild(no);
+    bar.appendChild(label);
+    bar.appendChild(actions);
+    ask.appendChild(bar);
+    return ask;
+  }
+
+  function gotLine(row) {
+    if (confirmKey === row.table + ":" + row.id) return confirmBar(row);
+    var fresh = rowFresh(row.table, row.id);
+    var line = document.createElement("div");
+    line.className = "got-row" + (fresh ? " is-new" : "");
+    var copy = document.createElement("div");
+    copy.className = "got-copy";
+    var amount = document.createElement("span");
+    amount.className = "got-amt";
+    amount.textContent = t("gotMile").replace("X", plainNum(row.amount));
+    var note = document.createElement("span");
+    note.className = "got-note";
+    if (row.against_label) note.textContent = dayLabel(row.created_at) + " · " + row.against_label + " " + t("keLiye");
+    else note.textContent = "· " + t("apneAapOld");
+    copy.appendChild(amount);
+    copy.appendChild(note);
+    var tools = document.createElement("span");
+    tools.className = "row-actions";
+    if (fresh) {
+      var badge = document.createElement("span");
+      badge.className = "naya";
+      badge.textContent = t("naya");
+      tools.appendChild(badge);
+    }
+    tools.appendChild(iconButton(t("badlo"), "edit", pencilSvg, function () { editParty(row); }));
+    tools.appendChild(iconButton(t("hatao"), "del", binSvg, function () {
+      confirmKey = row.table + ":" + row.id;
+      renderParty();
+    }));
+    line.appendChild(copy);
+    line.appendChild(tools);
+    return line;
+  }
+
+  function renderGotList(parent, rows) {
+    parent.appendChild(blockLabel("paiseKab"));
+    var box = document.createElement("div");
+    box.className = "got-list";
+    if (!rows.length) {
+      var empty = document.createElement("div");
+      empty.className = "empty-row";
+      empty.textContent = t("noPaise");
+      box.appendChild(empty);
+    } else {
+      rows.forEach(function (row) { box.appendChild(gotLine(row)); });
+    }
+    parent.appendChild(box);
+  }
+
+  function partyFinder() {
+    if (currentTab === "purchases") {
+      if (filters.buyView === "sups") {
+      return {
+        placeholder: t("searchSupplier"),
+        segs: buySegs(),
+        segFirst: true,
+        chips: partyChips(),
+        count: countText("countSupplier", hub.listTotal)
+      };
+    }
+    return {
+      placeholder: t("searchBuy"),
+      segs: buySegs(),
+      segFirst: true,
+      dates: true,
+      count: countText("countKharid", hub.listTotal)
+    };
+    }
+    if (filters.udhaarView === "people") {
+      return {
+        placeholder: t("searchCustomer"),
+        segs: udhaarSegs(),
+        chips: partyChips(),
+        count: countText("countCustomer", hub.listTotal)
+      };
+    }
+    return {
+      placeholder: t("searchUdhaar"),
+      segs: udhaarSegs(),
+      dates: true,
+      count: countText("countUdhaar", hub.listTotal)
+    };
+  }
+
+  function udhaarSegs() {
+    return [
+      {
+        label: t("segCustomers").replace("N", String(book.customerAll || 0)),
+        on: filters.udhaarView === "people",
+        pick: function () {
+          filters.udhaarView = "people";
+          filters.q = "";
+          loadParty(false);
+        }
+      },
+      {
+        label: t("segEntries"),
+        on: filters.udhaarView === "entries",
+        pick: function () {
+          filters.udhaarView = "entries";
+          filters.q = "";
+          setToday();
+          loadParty(false);
+        }
+      }
+    ];
+  }
+
+  function buySegs() {
+    return [
+      {
+        label: t("segSuppliers").replace("N", String(book.supplierAll || 0)),
+        on: filters.buyView === "sups",
+        pick: function () {
+          filters.buyView = "sups";
+          filters.q = "";
+          loadParty(false);
+        }
+      },
+      {
+        label: t("segAllBuy"),
+        on: filters.buyView === "entries",
+        pick: function () {
+          filters.buyView = "entries";
+          filters.q = "";
+          setToday();
+          loadParty(false);
+        }
+      }
+    ];
+  }
+
+  function partyChips() {
+    var owing = currentTab === "purchases" ? book.supplierOwing : book.customerOwing;
+    var all = currentTab === "purchases" ? book.supplierAll : book.customerAll;
+    return [
+      {
+        label: t("chipBaaki").replace("N", String(owing || 0)),
+        on: filters.party === "baaki",
+        pick: function () { filters.party = "baaki"; loadParty(false); }
+      },
+      {
+        label: t("chipSabN").replace("N", String(all || 0)),
+        on: filters.party === "all",
+        pick: function () { filters.party = "all"; loadParty(false); }
+      }
+    ];
+  }
+
+  function pairButtons() {
+    var row = document.createElement("div");
+    row.className = "pair-actions";
+    var give = document.createElement("button");
+    give.type = "button";
+    give.className = "red";
+    give.textContent = t("giveBig");
+    give.addEventListener("click", function () { openForm("udhaar-gave", null); });
+    var got = document.createElement("button");
+    got.type = "button";
+    got.className = "green";
+    got.textContent = t("gotBig");
+    got.addEventListener("click", function () { openForm("udhaar-got", null); });
+    row.appendChild(give);
+    row.appendChild(got);
+    return row;
+  }
+
+  function renderUdhaar(root) {
+    if (partyPage === "person") {
+      root.appendChild(backButton("backCustomers", backList));
+      if (!hub.personReady || !hub.details[partyId]) return;
+      var detail = hub.details[partyId];
+      root.appendChild(heroCustomer(detail, detail.advance));
+      root.appendChild(sectionTitle(t("cardHead")));
+      var cards = document.createElement("div");
+      cards.className = "card-list";
+      var gave = hub.personRows || [];
+      if (!gave.length) {
+        var none = document.createElement("div");
+        none.className = "empty-row";
+        none.textContent = t("noUdhaar");
+        cards.appendChild(none);
+      } else {
+        gave.forEach(function (row) { cards.appendChild(udhaarCard(row, false)); });
+      }
+      root.appendChild(cards);
+      if (hub.personMore) root.appendChild(moreButton(hub.personTotal, gave.length, function () { loadParty(true); }));
+      renderGotList(root, hub.personPays || []);
+      return;
+    }
+    root.appendChild(partyHead(t("udhaar")));
+    root.appendChild(totalCard(t("toCollect"), hub.udhaarTotal == null ? "—" : inr(hub.udhaarTotal)));
+    root.appendChild(pairButtons());
+    appendFinder(root, partyFinder());
+    if (filters.udhaarView === "entries") {
+      root.appendChild(sectionTitle(t("listUdhaar").replace("R", rangePhrase())));
+      var list = document.createElement("div");
+      list.className = "card-list";
+      var entries = hub.entries || [];
+      if (!entries.length) {
+        var emptyCards = document.createElement("div");
+        emptyCards.className = "empty-row";
+        emptyCards.textContent = t("noUdhaar");
+        list.appendChild(emptyCards);
+      } else {
+        entries.forEach(function (row) { list.appendChild(udhaarCard(row, true)); });
+      }
+      root.appendChild(list);
+      if (hub.listMore) root.appendChild(moreButton(hub.listTotal, entries.length, function () { loadParty(true); }));
+      return;
+    }
+    root.appendChild(sectionTitle(t(filters.party === "baaki" ? "listOwe" : "listAllCust")));
+    var people = document.createElement("div");
+    people.className = "people";
+    var customers = hub.customers || [];
+    if (!customers.length) {
+      var empty = document.createElement("div");
+      empty.className = "empty-row";
+      empty.textContent = filters.q.trim() ? t("noCustomer") : t("empty");
+      people.appendChild(empty);
+    }
+    customers.forEach(function (customer) {
+      var owed = Number(customer.balance);
+      var sub = t("custLine")
+        .replace("N", String(customer.pending_count || 0))
+        .replace("M", String(customer.settled_count || 0))
+        .replace("D", customer.last_date ? dayLabel(customer.last_date) : "—");
+      people.appendChild(personButton(
+        customer.name,
+        sub,
+        owed > 0.001 ? inr(owed) : t("barabar"),
+        owed > 0.001 ? "#B42318" : "#0B6B3A",
+        "cust",
+        function () { openPerson(customer.id); }
+      ));
+    });
+    root.appendChild(people);
+    if (hub.listMore) root.appendChild(moreButton(hub.listTotal, customers.length, function () { loadParty(true); }));
+  }
+
+  function renderKharid(root) {
+    if (partyPage === "person") {
+      root.appendChild(backButton("backSuppliers", backList));
+      if (!hub.personReady || !hub.supplierDetails[partyId]) return;
+      var detail = hub.supplierDetails[partyId];
+      root.appendChild(heroSupplier(detail));
+      root.appendChild(blockLabel("supHist"));
+      var rows = hub.personRows || [];
+      mountTable(root, BUY_HIST, rows, histCells);
+      if (hub.personMore) root.appendChild(moreButton(hub.personTotal, rows.length, function () { loadParty(true); }));
+      return;
+    }
+    root.appendChild(partyHead(t("kharid"), function () { openForm("purchase", null); }));
+    var stats = document.createElement("div");
+    stats.className = "mini-stats";
+    stats.style.marginTop = "12px";
+    stats.appendChild(miniCard(t("aajKharid"), hub.purchaseTotal == null ? "—" : inr(hub.purchaseTotal), "#141A2E"));
+    stats.appendChild(miniCard(t("denaBaaki"), hub.duesTotal == null ? "—" : inr(hub.duesTotal), "#B42318"));
+    root.appendChild(stats);
+    appendFinder(root, partyFinder());
+    if (filters.buyView === "entries") {
+      var today = hub.purchases || [];
+      mountTable(root, BUY_TODAY, today, todayCells);
+      if (hub.listMore) root.appendChild(moreButton(hub.listTotal, today.length, function () { loadParty(true); }));
+      return;
+    }
+    root.appendChild(sectionTitle(t("supList")));
+    var people = document.createElement("div");
+    people.className = "people";
+    var suppliers = hub.suppliers || [];
+    if (!suppliers.length) {
+      var empty = document.createElement("div");
+      empty.className = "empty-row";
+      empty.textContent = t("empty");
+      people.appendChild(empty);
+    }
+    suppliers.forEach(function (supplier) {
+      var dues = Number(supplier.dues);
+      people.appendChild(personButton(
+        supplier.name,
+        "",
+        dues > 0.001 ? t("baakiWord") + " " + inr(supplier.dues) : t("sabPaid"),
+        dues > 0.001 ? "#B42318" : "#0B6B3A",
+        "sup",
+        function () { openPerson(supplier.id); }
+      ));
+    });
+    root.appendChild(people);
+    if (hub.listMore) root.appendChild(moreButton(hub.listTotal, suppliers.length, function () { loadParty(true); }));
+  }
+
+  function renderParty() {
+    var root = document.getElementById("party-view");
+    if (!root) return;
+    var focus = takeFinderFocus();
+    root.textContent = "";
+    if (hub.kind !== currentTab) {
+      root.appendChild(partyHead(
+        t(currentTab === "purchases" ? "kharid" : "udhaar"),
+        currentTab === "purchases" ? function () { openForm("purchase", null); } : null
+      ));
+      return;
+    }
+    if (currentTab === "udhaar") renderUdhaar(root);
+    else renderKharid(root);
+    giveFinderFocus(focus);
+  }
+
+  function rememberCustomers(data) {
+    if (!data) return;
+    book.customerAll = data.all_count || 0;
+    book.customerOwing = data.owing_count || 0;
+    if (data.total != null) hub.udhaarTotal = data.total;
+  }
+
+  function rememberSuppliers(data) {
+    if (!data) return;
+    book.supplierAll = data.all_count || 0;
+    book.supplierOwing = data.owing_count || 0;
+    if (data.total != null) hub.duesTotal = data.total;
+  }
+
+  function sumTodayBuys() {
+    return loadAll("/api/purchases?range=aaj", "purchases").then(function (rows) {
+      var sum = 0;
+      rows.forEach(function (row) { sum += Number(row.cost) || 0; });
+      return Math.round(sum * 100) / 100;
+    });
+  }
+
+  function loadUdhaar(token, append) {
+    var q = filters.q.trim();
+    if (filters.udhaarView === "people") {
+      var offset = append ? (hub.customers || []).length : 0;
+      return fetchJson("/api/udhaar/customers" + queryString({
+        q: q, filter: filters.party, limit: 20, offset: offset
+      })).then(function (res) {
+        if (token !== partyToken || currentTab !== "udhaar" || partyPage !== "list") return;
+        if (!res.ok || !res.data) throw new Error("bad");
+        rememberCustomers(res.data);
+        hub.kind = "udhaar";
+        hub.customers = append ? (hub.customers || []).concat(res.data.customers || []) : (res.data.customers || []);
+        hub.listTotal = res.data.total_count || 0;
+        hub.listMore = !!res.data.has_more;
+        renderParty();
+      }).catch(function () {
+        if (token !== partyToken || currentTab !== "udhaar") return;
+        showToast(null, "server");
+      });
+    }
+    var start = append ? (hub.entries || []).length : 0;
+    var jobs = [fetchJson("/api/udhaar/entries" + queryString({
+      q: q, from: filters.from, to: filters.to, limit: 20, offset: start
+    }))];
+    if (!append) jobs.push(fetchJson("/api/udhaar/customers?filter=all&limit=1&offset=0"));
+    return Promise.all(jobs).then(function (results) {
+      if (token !== partyToken || currentTab !== "udhaar" || partyPage !== "list") return;
+      if (!results[0].ok || !results[0].data) throw new Error("bad");
+      if (!append && results[1] && results[1].ok) rememberCustomers(results[1].data);
+      var page = (results[0].data.entries || []).map(entryRow);
+      hub.kind = "udhaar";
+      hub.entries = append ? (hub.entries || []).concat(page) : page;
+      hub.listTotal = results[0].data.total_count || 0;
+      hub.listMore = !!results[0].data.has_more;
+      renderParty();
+    }).catch(function () {
+      if (token !== partyToken || currentTab !== "udhaar") return;
+      showToast(null, "server");
+    });
+  }
+
+  function loadKharid(token, append) {
+    var q = filters.q.trim();
+    if (filters.buyView === "sups") {
+      var offset = append ? (hub.suppliers || []).length : 0;
+      var jobs = [fetchJson("/api/suppliers" + queryString({
+        q: q, filter: filters.party, limit: 20, offset: offset
+      }))];
+      if (!append) jobs.push(sumTodayBuys());
+      return Promise.all(jobs).then(function (results) {
+        if (token !== partyToken || currentTab !== "purchases" || partyPage !== "list") return;
+        if (!results[0].ok || !results[0].data) throw new Error("bad");
+        rememberSuppliers(results[0].data);
+        if (!append) hub.purchaseTotal = results[1];
+        hub.kind = "purchases";
+        hub.suppliers = append ? (hub.suppliers || []).concat(results[0].data.suppliers || []) : (results[0].data.suppliers || []);
+        hub.listTotal = results[0].data.total_count || 0;
+        hub.listMore = !!results[0].data.has_more;
+        renderParty();
+      }).catch(function () {
+        if (token !== partyToken || currentTab !== "purchases") return;
+        showToast(null, "server");
+      });
+    }
+    var start = append ? (hub.purchases || []).length : 0;
+    var entryJobs = [fetchJson("/api/purchases" + queryString({
+      q: q, from: filters.from, to: filters.to, limit: 20, offset: start
+    }))];
+    if (!append) {
+      entryJobs.push(sumTodayBuys());
+      entryJobs.push(fetchJson("/api/suppliers?filter=all&limit=1&offset=0"));
+    }
+    return Promise.all(entryJobs).then(function (results) {
+      if (token !== partyToken || currentTab !== "purchases" || partyPage !== "list") return;
+      if (!results[0].ok || !results[0].data) throw new Error("bad");
+      var page = (results[0].data.purchases || []).map(function (row) {
+        return {
+          id: row.id,
+          supplier_name: row.supplier_name,
+          item_name: row.item_name,
+          qty: row.qty,
+          cost: row.cost,
+          paid: row.paid,
+          created_at: row.created_at,
+          table: "purchases"
+        };
+      });
+      if (!append) {
+        hub.purchaseTotal = results[1];
+        if (results[2] && results[2].ok) rememberSuppliers(results[2].data);
+      }
+      hub.kind = "purchases";
+      hub.purchases = append ? (hub.purchases || []).concat(page) : page;
+      hub.listTotal = results[0].data.total_count || 0;
+      hub.listMore = !!results[0].data.has_more;
+      renderParty();
+    }).catch(function () {
+      if (token !== partyToken || currentTab !== "purchases") return;
+      showToast(null, "server");
+    });
+  }
+
+  function loadPerson(token, append) {
+    var id = partyId;
+    var tab = currentTab;
+    var offset = append ? (hub.personRows || []).length : 0;
+    var url = tab === "udhaar"
+      ? "/api/udhaar/customers/" + id + queryString({ limit: 20, offset: offset })
+      : "/api/suppliers/" + id + queryString({ limit: 20, offset: offset });
+    return fetchJson(url).then(function (result) {
+      if (token !== partyToken || currentTab !== tab || partyPage !== "person" || partyId !== id) return;
+      if (!result.ok || !result.data) throw new Error("bad");
+      var data = result.data;
+      hub.kind = tab;
+      if (tab === "udhaar") {
+        hub.details[id] = data;
+        var page = gaveFromDetail(data);
+        hub.personRows = append ? (hub.personRows || []).concat(page) : page;
+        hub.personPays = paymentsFromDetail(data);
+      } else {
+        hub.supplierDetails[id] = data;
+        var hist = historyRows(data);
+        hub.personRows = append ? (hub.personRows || []).concat(hist) : hist;
+      }
+      hub.personTotal = data.total_count || 0;
+      hub.personMore = !!data.has_more;
+      hub.personReady = true;
+      renderParty();
+    }).catch(function () {
+      if (token !== partyToken || currentTab !== tab) return;
+      showToast(null, "server");
+    });
+  }
+
+  function loadParty(append) {
+    var token = ++partyToken;
+    if (!append) confirmKey = null;
+    if (hub.kind !== currentTab) {
+      hub.kind = "";
+      renderParty();
+    } else if (!append) {
+      renderParty();
+    }
+    if (partyPage === "person") loadPerson(token, !!append);
+    else if (currentTab === "udhaar") loadUdhaar(token, !!append);
+    else if (currentTab === "purchases") loadKharid(token, !!append);
+  }
+
+  function renderChrome() {
+    document.title = t("app");
+    var nodes = document.querySelectorAll("[data-t]");
+    for (var i = 0; i < nodes.length; i++) {
+      nodes[i].textContent = t(nodes[i].getAttribute("data-t"));
+    }
+    document.getElementById("lang").setAttribute("aria-label", t("langAria"));
+    document.getElementById("mic").setAttribute("aria-label", t("micHint"));
+    document.getElementById("float-mic").setAttribute("aria-label", t("micHint"));
+    document.getElementById("sheet-close").setAttribute("aria-label", t("band"));
+    document.querySelector(".stats").setAttribute("aria-label", t("aajHisaab"));
+    document.querySelector(".nav").setAttribute("aria-label", t("navAria"));
+    if (toastKey) document.getElementById("toast-text").textContent = t(toastKey);
+    var undoBtn = document.getElementById("toast-undo");
+    if (undoBtn && !undoBtn.hidden) undoBtn.textContent = t("undo");
+  }
+
+  function draftRow(tab) {
+    if (tab === "udhaar-gave") {
+      return {
+        _draft: true,
+        _newCustomer: !!document.getElementById("field-customer-new"),
+        customer_name: readGaveCustomer(),
+        item_name: readText("item"),
+        qty: readText("qty"),
+        price: readText("price"),
+        amount: readText("amount")
+      };
+    }
+    if (tab === "udhaar-got") {
+      return {
+        _draft: true,
+        customer_name: readText("customer"),
+        amount: readText("amount"),
+        against_id: readText("against")
+      };
+    }
+    if (tab === "purchase") {
+      return {
+        _draft: true,
+        supplier_name: readText("supplier"),
+        item_name: readText("item"),
+        qty: readText("qty"),
+        cost: readText("cost"),
+        paid: readText("paid") || "paid"
+      };
+    }
+    if (tab === "payment") {
+      return {
+        _draft: true,
+        amount: readText("amount"),
+        supplier_name: form ? form.fixedSupplier : ""
+      };
+    }
+    if (tab === "stock") {
+      return {
+        _draft: true,
+        name: readText("name"),
+        qty: readText("qty"),
+        cp: readText("cp"),
+        sp: readText("sp"),
+        low_alert: readText("low_alert")
+      };
+    }
+    if (tab === "sales" || tab === "returns") {
+      return {
+        _draft: true,
+        item_name: readText("item"),
+        qty: readText("qty"),
+        price: readText("price"),
+        mode: readText("mode") || "cash"
+      };
+    }
+    return {
+      _draft: true,
+      category: readText("category"),
+      amount: readText("amount"),
+      note: readText("note")
+    };
+  }
+
+  function refreshOpenForm() {
+    if (!form) return;
+    var tab = form.tab;
+    var draft = draftRow(tab);
+    document.getElementById("sheet-title").textContent = t(formTitleKey(tab)) + t(form.id ? "formEdit" : "formNew");
+    renderFields(tab, draft);
+    if (lastAsk) showAsk(lastAsk);
+  }
+
+  function renderAll() {
+    renderChrome();
+    renderMessages();
+    if (LEDGERS[currentTab]) renderScreen();
+    else if (currentTab === "udhaar" || currentTab === "purchases") renderParty();
+    else if (currentTab !== "home") {
+      document.getElementById("later-title").textContent = t(TAB_KEY[currentTab]);
+    }
+    if (form) refreshOpenForm();
+  }
+
+  renderAll();
   loadSummary();
 })();

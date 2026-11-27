@@ -20,6 +20,52 @@ def _day_clause(column: str = "created_at") -> str:
     return f"{column} LIKE ? || '%'"
 
 
+def _created_clause(column: str, window) -> tuple:
+    if not window or window[0] == "all":
+        return "1 = 1", ()
+    if window[0] == "day":
+        return f"{column} LIKE ? || '%'", (window[1],)
+    return (
+        f"substr({column}, 1, 10) >= ? AND substr({column}, 1, 10) <= ?",
+        (window[1], window[2]),
+    )
+
+
+def _has(value, needle: str) -> bool:
+    return needle.casefold() in str(value or "").casefold()
+
+
+def _in_window(created_at, window) -> bool:
+    if not window or window[0] == "all":
+        return True
+    day = str(created_at or "")[:10]
+    if window[0] == "day":
+        return day == window[1]
+    if window[0] == "span":
+        return window[1] <= day <= window[2]
+    return True
+
+
+def _unit_price(amount, qty):
+    if qty is None:
+        return None
+    try:
+        count = float(qty)
+    except (TypeError, ValueError):
+        return None
+    if count == 0:
+        return None
+    return money(float(amount) / count)
+
+
+def page_rows(rows: list, limit, offset: int = 0):
+    total = len(rows)
+    if limit is None:
+        return list(rows), total, False
+    start = 0 if offset is None else offset
+    return rows[start:start + limit], total, start + limit < total
+
+
 def sales_for_date(conn, day: str) -> dict:
     row = conn.execute(
         f"""
@@ -45,7 +91,8 @@ def sales_today(conn) -> dict:
     return sales_for_date(conn, today_str())
 
 
-def sales_list(conn, day: str) -> list:
+def sales_list(conn, window, q: str | None = None) -> list:
+    clause, params = _created_clause("s.created_at", window)
     rows = conn.execute(
         f"""
         SELECT
@@ -53,12 +100,12 @@ def sales_list(conn, day: str) -> list:
           s.cp_at_sale, s.mode, s.created_at
         FROM sales s
         JOIN items i ON i.id = s.item_id
-        WHERE {_day_clause("s.created_at")}
+        WHERE {clause}
         ORDER BY s.created_at DESC, s.id DESC
         """,
-        (day,),
+        params,
     ).fetchall()
-    return [
+    listed = [
         {
             "id": row["id"],
             "item_id": row["item_id"],
@@ -71,6 +118,31 @@ def sales_list(conn, day: str) -> list:
         }
         for row in rows
     ]
+    if not q:
+        return listed
+    return [
+        row for row in listed
+        if _has(row["item_name"], q) or _has(row["mode"], q)
+    ]
+
+
+def sales_totals(rows: list) -> dict:
+    cash = 0.0
+    upi = 0.0
+    total = 0.0
+    for row in rows:
+        amount = row["amount"]
+        total += amount
+        if row["mode"] == "cash":
+            cash += amount
+        elif row["mode"] == "upi":
+            upi += amount
+    return {
+        "total": money(total),
+        "cash": money(cash),
+        "upi": money(upi),
+        "count": len(rows),
+    }
 
 
 def expenses_for_date(conn, day: str) -> float:
@@ -85,17 +157,18 @@ def expenses_today(conn) -> float:
     return expenses_for_date(conn, today_str())
 
 
-def expenses_list(conn, day: str) -> list:
+def expenses_list(conn, window, q: str | None = None) -> list:
+    clause, params = _created_clause("created_at", window)
     rows = conn.execute(
         f"""
         SELECT id, category, amount, note, created_at
         FROM expenses
-        WHERE {_day_clause()}
+        WHERE {clause}
         ORDER BY created_at DESC, id DESC
         """,
-        (day,),
+        params,
     ).fetchall()
-    return [
+    listed = [
         {
             "id": row["id"],
             "category": row["category"],
@@ -104,6 +177,12 @@ def expenses_list(conn, day: str) -> list:
             "created_at": row["created_at"],
         }
         for row in rows
+    ]
+    if not q:
+        return listed
+    return [
+        row for row in listed
+        if _has(row["category"], q) or _has(row["note"], q)
     ]
 
 
@@ -127,7 +206,7 @@ def low_stock(conn) -> list:
     ]
 
 
-def stock_list(conn) -> list:
+def stock_list(conn, q: str | None = None, low_only: bool = False) -> list:
     rows = conn.execute(
         """
         SELECT id, name, qty, cp, sp, low_alert
@@ -135,7 +214,7 @@ def stock_list(conn) -> list:
         ORDER BY id DESC
         """
     ).fetchall()
-    return [
+    items = [
         {
             "id": row["id"],
             "name": row["name"],
@@ -147,82 +226,279 @@ def stock_list(conn) -> list:
         }
         for row in rows
     ]
+    if q:
+        items = [row for row in items if _has(row["name"], q)]
+    if low_only:
+        items = [row for row in items if row["qty"] <= row["low_alert"]]
+    return items
 
 
-def customer_balances(conn) -> dict:
+def _udhaar_groups(conn):
     rows = conn.execute(
         """
         SELECT
-          c.id,
-          c.name,
-          COALESCE(SUM(CASE WHEN u.type = 'gave' THEN u.amount ELSE 0 END), 0)
-            - COALESCE(SUM(CASE WHEN u.type = 'got' THEN u.amount ELSE 0 END), 0) AS balance,
-          MAX(u.created_at) AS last_activity
+          u.id, u.customer_id, c.name AS customer_name, u.type, u.amount, u.cost,
+          u.note, u.created_at, u.against_id, u.qty, i.name AS item_name
+        FROM udhaar u
+        JOIN customers c ON c.id = u.customer_id
+        LEFT JOIN items i ON i.id = u.item_id
+        """
+    ).fetchall()
+    grouped = {}
+    names = {}
+    for row in rows:
+        names[row["customer_id"]] = row["customer_name"]
+        bucket = grouped.setdefault(row["customer_id"], {"gave": [], "got": []})
+        item = {
+            "id": row["id"],
+            "amount": row["amount"],
+            "cost": row["cost"],
+            "note": row["note"],
+            "created_at": row["created_at"],
+            "item_name": row["item_name"],
+            "qty": row["qty"],
+            "against_id": row["against_id"],
+        }
+        if row["type"] == "got":
+            bucket["got"].append(item)
+        else:
+            bucket["gave"].append(item)
+    return grouped, names
+
+
+def customer_balances(conn, q: str | None = None, baaki_only: bool = False, limit=None, offset: int = 0) -> dict:
+    rows = conn.execute(
+        """
+        SELECT c.id, c.name, MAX(u.created_at) AS last_activity
         FROM customers c
         LEFT JOIN udhaar u ON u.customer_id = c.id
         GROUP BY c.id
-        ORDER BY (last_activity IS NULL), last_activity DESC, c.id DESC
         """
     ).fetchall()
-    customers = [
-        {
+    grouped, _names = _udhaar_groups(conn)
+    customers = []
+    for row in rows:
+        bucket = grouped.get(row["id"], {"gave": [], "got": []})
+        share = allocate_udhaar(bucket["gave"], bucket["got"])
+        pending = sum(1 for item in share["gave"] if item["baaki"] > 0)
+        settled = sum(1 for item in share["gave"] if item["baaki"] == 0)
+        last = row["last_activity"]
+        customers.append({
             "id": row["id"],
             "name": row["name"],
-            "balance": money(row["balance"]),
-            "last_activity": row["last_activity"],
-        }
-        for row in rows
-    ]
+            "balance": share["balance"],
+            "last_activity": last,
+            "pending_count": pending,
+            "settled_count": settled,
+            "last_date": None if not last else str(last)[:10],
+        })
+    total = money(sum(customer["balance"] for customer in customers))
+    owing_count = sum(1 for customer in customers if customer["balance"] > 0)
+    all_count = len(customers)
+    matched = customers
+    if q:
+        matched = [customer for customer in matched if _has(customer["name"], q)]
+    if baaki_only:
+        matched = [customer for customer in matched if customer["balance"] > 0]
+    matched.sort(key=lambda customer: (-customer["balance"], customer["id"]))
+    page, total_count, has_more = page_rows(matched, limit, offset)
     return {
-        "customers": customers,
-        "total": money(sum(customer["balance"] for customer in customers)),
+        "customers": page,
+        "total": total,
+        "owing_count": owing_count,
+        "all_count": all_count,
+        "total_count": total_count,
+        "has_more": has_more,
     }
 
 
-def customer_detail(conn, customer_id: int):
+_MONTHS = (
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+)
+
+
+def udhaar_date(created_at) -> str:
+    text = str(created_at or "")
+    if len(text) < 10 or text[4] != "-" or text[7] != "-":
+        return ""
+    try:
+        month = int(text[5:7])
+        day = int(text[8:10])
+    except ValueError:
+        return ""
+    if month < 1 or month > 12 or day < 1:
+        return ""
+    return f"{day} {_MONTHS[month - 1]}"
+
+
+def _qty_text(qty) -> str:
+    if qty is None:
+        return "1"
+    number = money(qty)
+    if number == int(number):
+        return str(int(number))
+    text = f"{number:.2f}".rstrip("0").rstrip(".")
+    return text or "0"
+
+
+def udhaar_against_label(item_name, qty, created_at) -> str:
+    item = item_name or "Saaman"
+    label = f"{item} × {_qty_text(qty)}"
+    when = udhaar_date(created_at)
+    if when:
+        return f"{label} ({when})"
+    return label
+
+
+def udhaar_move_label(item_name, created_at) -> str:
+    item = item_name or "Saaman"
+    when = udhaar_date(created_at)
+    if when:
+        return f"{item} ({when})"
+    return item
+
+
+def allocate_udhaar(gave_rows: list, got_rows: list) -> dict:
+    gave = sorted(gave_rows, key=lambda row: (row.get("created_at") or "", row["id"]))
+    applied = {row["id"]: 0.0 for row in gave}
+    by_id = {row["id"]: row for row in gave}
+    general = 0.0
+    targeted = []
+    loose = []
+    for row in got_rows:
+        if row.get("against_id"):
+            targeted.append(row)
+        else:
+            loose.append(row)
+    targeted.sort(key=lambda row: (row.get("created_at") or "", row["id"]))
+    for pay in targeted:
+        amount = money(pay["amount"])
+        target = by_id.get(pay["against_id"])
+        if target is None:
+            general = money(general + amount)
+            continue
+        room = money(target["amount"] - applied[target["id"]])
+        if room < 0:
+            room = 0.0
+        used = money(amount if amount < room else room)
+        applied[target["id"]] = money(applied[target["id"]] + used)
+        extra = money(amount - used)
+        if extra > 0:
+            general = money(general + extra)
+    for pay in loose:
+        general = money(general + money(pay["amount"]))
+    settled = []
+    total_baaki = 0.0
+    for row in gave:
+        room = money(row["amount"] - applied[row["id"]])
+        if room < 0:
+            room = 0.0
+        used = money(general if general < room else room)
+        mila = money(applied[row["id"]] + used)
+        general = money(general - used)
+        if general < 0:
+            general = 0.0
+        baaki = money(row["amount"] - mila)
+        if baaki < 0:
+            baaki = 0.0
+        if baaki == 0:
+            status = "pura"
+        elif mila == 0:
+            status = "baaki"
+        else:
+            status = "aadha"
+        total_baaki = money(total_baaki + baaki)
+        settled.append({
+            "id": row["id"],
+            "type": "gave",
+            "amount": money(row["amount"]),
+            "cost": money(row.get("cost") or 0),
+            "note": row.get("note"),
+            "created_at": row.get("created_at"),
+            "item_name": row.get("item_name"),
+            "qty": row.get("qty"),
+            "mila": mila,
+            "baaki": baaki,
+            "status": status,
+        })
+    advance = general if general > 0 else 0.0
+    return {
+        "gave": settled,
+        "advance": money(advance),
+        "balance": money(total_baaki - advance),
+    }
+
+
+def customer_detail(conn, customer_id: int, limit=None, offset: int = 0):
     customer = conn.execute(
         "SELECT id, name FROM customers WHERE id = ?",
         (customer_id,),
     ).fetchone()
     if customer is None:
         return None
-    balance_row = conn.execute(
-        """
-        SELECT
-          COALESCE(SUM(CASE WHEN type = 'gave' THEN amount ELSE 0 END), 0)
-            - COALESCE(SUM(CASE WHEN type = 'got' THEN amount ELSE 0 END), 0) AS balance
-        FROM udhaar
-        WHERE customer_id = ?
-        """,
-        (customer_id,),
-    ).fetchone()
     udhaar_rows = conn.execute(
         """
-        SELECT id, type, amount, cost, note, created_at
-        FROM udhaar
-        WHERE customer_id = ?
-        ORDER BY created_at DESC, id DESC
+        SELECT
+          u.id, u.type, u.amount, u.cost, u.note, u.created_at, u.against_id,
+          u.qty, i.name AS item_name
+        FROM udhaar u
+        LEFT JOIN items i ON i.id = u.item_id
+        WHERE u.customer_id = ?
+        ORDER BY u.created_at ASC, u.id ASC
         """,
         (customer_id,),
     ).fetchall()
+    gave_rows = []
+    got_rows = []
+    for row in udhaar_rows:
+        item = {
+            "id": row["id"],
+            "amount": row["amount"],
+            "cost": row["cost"],
+            "note": row["note"],
+            "created_at": row["created_at"],
+            "item_name": row["item_name"],
+            "qty": row["qty"],
+            "against_id": row["against_id"],
+        }
+        if row["type"] == "got":
+            got_rows.append(item)
+        else:
+            gave_rows.append(item)
+    share = allocate_udhaar(gave_rows, got_rows)
+    labels = {
+        row["id"]: udhaar_against_label(row.get("item_name"), row.get("qty"), row.get("created_at"))
+        for row in gave_rows
+    }
+    payments = []
+    for row in sorted(got_rows, key=lambda item: (item.get("created_at") or "", item["id"]), reverse=True):
+        against_id = row.get("against_id")
+        payments.append({
+            "id": row["id"],
+            "amount": money(row["amount"]),
+            "created_at": row.get("created_at"),
+            "against_id": against_id,
+            "against_label": labels.get(against_id) if against_id else None,
+        })
+    gave = sorted(
+        share["gave"],
+        key=lambda item: (item.get("created_at") or "", item["id"]),
+        reverse=True,
+    )
+    page, total_count, has_more = page_rows(gave, limit, offset)
     return {
         "customer": {"id": customer["id"], "name": customer["name"]},
-        "balance": money(balance_row["balance"]),
-        "rows": [
-            {
-                "id": row["id"],
-                "type": row["type"],
-                "amount": money(row["amount"]),
-                "cost": money(row["cost"]),
-                "note": row["note"],
-                "created_at": row["created_at"],
-            }
-            for row in udhaar_rows
-        ],
+        "balance": share["balance"],
+        "advance": share["advance"],
+        "rows": page,
+        "payments": payments,
+        "total_count": total_count,
+        "has_more": has_more,
     }
 
 
-def supplier_dues(conn) -> dict:
+def supplier_dues(conn, q: str | None = None, baaki_only: bool = False, limit=None, offset: int = 0) -> dict:
     rows = conn.execute(
         """
         SELECT
@@ -241,7 +517,6 @@ def supplier_dues(conn) -> dict:
             WHERE p.supplier_id = s.id
           ) AS last_purchase
         FROM suppliers s
-        ORDER BY (last_purchase IS NULL), last_purchase DESC, s.id DESC
         """
     ).fetchall()
     suppliers = [
@@ -253,13 +528,28 @@ def supplier_dues(conn) -> dict:
         }
         for row in rows
     ]
+    total = money(sum(supplier["dues"] for supplier in suppliers))
+    owing_count = sum(1 for supplier in suppliers if supplier["dues"] > 0)
+    all_count = len(suppliers)
+    matched = suppliers
+    if q:
+        matched = [supplier for supplier in matched if _has(supplier["name"], q)]
+    if baaki_only:
+        matched = [supplier for supplier in matched if supplier["dues"] > 0]
+    matched.sort(key=lambda supplier: (-supplier["dues"], supplier["id"]))
+    page, total_count, has_more = page_rows(matched, limit, offset)
     return {
-        "suppliers": suppliers,
-        "total": money(sum(supplier["dues"] for supplier in suppliers)),
+        "suppliers": page,
+        "total": total,
+        "owing_count": owing_count,
+        "all_count": all_count,
+        "total_count": total_count,
+        "has_more": has_more,
     }
 
 
-def purchases_list(conn, day: str) -> list:
+def purchases_list(conn, window, q: str | None = None) -> list:
+    clause, params = _created_clause("p.created_at", window)
     rows = conn.execute(
         f"""
         SELECT
@@ -268,12 +558,12 @@ def purchases_list(conn, day: str) -> list:
         FROM purchases p
         JOIN suppliers s ON s.id = p.supplier_id
         JOIN items i ON i.id = p.item_id
-        WHERE {_day_clause("p.created_at")}
+        WHERE {clause}
         ORDER BY p.created_at DESC, p.id DESC
         """,
-        (day,),
+        params,
     ).fetchall()
-    return [
+    listed = [
         {
             "id": row["id"],
             "supplier_name": row["supplier_name"],
@@ -285,9 +575,15 @@ def purchases_list(conn, day: str) -> list:
         }
         for row in rows
     ]
+    if not q:
+        return listed
+    return [
+        row for row in listed
+        if _has(row["supplier_name"], q) or _has(row["item_name"], q)
+    ]
 
 
-def supplier_detail(conn, supplier_id: int):
+def supplier_detail(conn, supplier_id: int, limit=None, offset: int = 0):
     supplier = conn.execute(
         "SELECT id, name FROM suppliers WHERE id = ?",
         (supplier_id,),
@@ -327,30 +623,117 @@ def supplier_detail(conn, supplier_id: int):
         """,
         (supplier_id,),
     ).fetchall()
+    purchases = [
+        {
+            "id": row["id"],
+            "item_name": row["item_name"],
+            "qty": row["qty"],
+            "cost": money(row["cost"]),
+            "paid": row["paid"],
+            "created_at": row["created_at"],
+        }
+        for row in purchase_rows
+    ]
+    payments = [
+        {
+            "id": row["id"],
+            "amount": money(row["amount"]),
+            "note": row["note"],
+            "created_at": row["created_at"],
+        }
+        for row in payment_rows
+    ]
+    combined = []
+    for row in purchases:
+        combined.append({
+            "kind": "purchase",
+            "id": row["id"],
+            "item_name": row["item_name"],
+            "qty": row["qty"],
+            "cost": row["cost"],
+            "paid": row["paid"],
+            "created_at": row["created_at"],
+        })
+    for row in payments:
+        combined.append({
+            "kind": "payment",
+            "id": row["id"],
+            "amount": row["amount"],
+            "note": row["note"],
+            "created_at": row["created_at"],
+        })
+    combined.sort(
+        key=lambda row: (row.get("created_at") or "", row["kind"], row["id"]),
+        reverse=True,
+    )
+    page, total_count, has_more = page_rows(combined, limit, offset)
     return {
         "supplier": {"id": supplier["id"], "name": supplier["name"]},
         "dues": money(dues_row["dues"]),
-        "purchases": [
-            {
-                "id": row["id"],
-                "item_name": row["item_name"],
-                "qty": row["qty"],
-                "cost": money(row["cost"]),
-                "paid": row["paid"],
-                "created_at": row["created_at"],
-            }
-            for row in purchase_rows
-        ],
-        "payments": [
-            {
-                "id": row["id"],
-                "amount": money(row["amount"]),
-                "note": row["note"],
-                "created_at": row["created_at"],
-            }
-            for row in payment_rows
-        ],
+        "purchases": purchases,
+        "payments": payments,
+        "rows": page,
+        "total_count": total_count,
+        "has_more": has_more,
     }
+
+
+def returns_list(conn, window, q: str | None = None) -> list:
+    clause, params = _created_clause("r.created_at", window)
+    rows = conn.execute(
+        f"""
+        SELECT r.id, i.name AS item_name, r.qty, r.amount, r.cost, r.created_at
+        FROM returns r
+        JOIN items i ON i.id = r.item_id
+        WHERE {clause}
+        ORDER BY r.created_at DESC, r.id DESC
+        """,
+        params,
+    ).fetchall()
+    listed = [
+        {
+            "id": row["id"],
+            "item_name": row["item_name"],
+            "qty": row["qty"],
+            "amount": money(row["amount"]),
+            "cost": money(row["cost"]),
+            "created_at": row["created_at"],
+        }
+        for row in rows
+    ]
+    if not q:
+        return listed
+    return [row for row in listed if _has(row["item_name"], q)]
+
+
+def udhaar_entries(conn, q: str | None = None, window=None) -> list:
+    grouped, names = _udhaar_groups(conn)
+    entries = []
+    for customer_id, bucket in grouped.items():
+        share = allocate_udhaar(bucket["gave"], bucket["got"])
+        customer = names.get(customer_id) or ""
+        for row in share["gave"]:
+            created = row.get("created_at")
+            if not _in_window(created, window):
+                continue
+            item_name = row.get("item_name")
+            if q and not (_has(customer, q) or _has(item_name, q)):
+                continue
+            entries.append({
+                "id": row["id"],
+                "customer_id": customer_id,
+                "customer": customer,
+                "item": item_name,
+                "qty": row.get("qty"),
+                "price": _unit_price(row["amount"], row.get("qty")),
+                "amount": money(row["amount"]),
+                "mila": row["mila"],
+                "baaki": row["baaki"],
+                "status": row["status"],
+                "created_at": created,
+            })
+    entries.sort(key=lambda row: (row.get("created_at") or "", row["id"]), reverse=True)
+    return entries
 
 
 def _margin_ratio(conn, customer_id: int) -> float:

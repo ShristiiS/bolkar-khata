@@ -31,6 +31,14 @@ def init_db() -> None:
     conn = get_conn()
     try:
         conn.executescript(schema)
+        columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(udhaar)")
+        }
+        if "against_id" not in columns:
+            conn.execute(
+                "ALTER TABLE udhaar ADD COLUMN against_id INTEGER REFERENCES udhaar(id)"
+            )
+            conn.commit()
     finally:
         conn.close()
 
