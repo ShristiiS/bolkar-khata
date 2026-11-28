@@ -238,6 +238,31 @@ def stock_list(conn, q: str | None = None, low_only: bool = False) -> list:
     return items
 
 
+def _udhaar_cuts(conn) -> dict:
+    """Returns that were taken off an unpaid udhaar: {udhaar_id: {amount, cost, qty}}."""
+    cuts = {}
+    for row in conn.execute(
+        "SELECT udhaar_id, amount, cost, qty FROM returns WHERE udhaar_id IS NOT NULL"
+    ).fetchall():
+        cut = cuts.setdefault(row["udhaar_id"], {"amount": 0.0, "cost": 0.0, "qty": 0.0})
+        cut["amount"] += float(row["amount"] or 0)
+        cut["cost"] += float(row["cost"] or 0)
+        cut["qty"] += float(row["qty"] or 0)
+    return cuts
+
+
+def _cut_gave(item: dict, cuts: dict) -> dict:
+    """Lower a 'gave' entry by what came back from it (so the customer owes less)."""
+    cut = cuts.get(item["id"])
+    if not cut:
+        return item
+    item["amount"] = money(max(float(item.get("amount") or 0) - cut["amount"], 0))
+    item["cost"] = money(max(float(item.get("cost") or 0) - cut["cost"], 0))
+    if item.get("qty") is not None:
+        item["qty"] = max(float(item["qty"]) - cut["qty"], 0)
+    return item
+
+
 def _udhaar_groups(conn):
     rows = conn.execute(
         """
@@ -251,6 +276,7 @@ def _udhaar_groups(conn):
     ).fetchall()
     grouped = {}
     names = {}
+    cuts = _udhaar_cuts(conn)
     for row in rows:
         names[row["customer_id"]] = row["customer_name"]
         bucket = grouped.setdefault(row["customer_id"], {"gave": [], "got": []})
@@ -267,7 +293,7 @@ def _udhaar_groups(conn):
         if row["type"] == "got":
             bucket["got"].append(item)
         else:
-            bucket["gave"].append(item)
+            bucket["gave"].append(_cut_gave(item, cuts))
     return grouped, names
 
 
@@ -456,6 +482,7 @@ def customer_detail(conn, customer_id: int, limit=None, offset: int = 0):
     ).fetchall()
     gave_rows = []
     got_rows = []
+    cuts = _udhaar_cuts(conn)
     for row in udhaar_rows:
         item = {
             "id": row["id"],
@@ -470,7 +497,7 @@ def customer_detail(conn, customer_id: int, limit=None, offset: int = 0):
         if row["type"] == "got":
             got_rows.append(item)
         else:
-            gave_rows.append(item)
+            gave_rows.append(_cut_gave(item, cuts))
     share = allocate_udhaar(gave_rows, got_rows)
     labels = {
         row["id"]: udhaar_against_label(row.get("item_name"), row.get("qty"), row.get("created_at"))
@@ -921,9 +948,12 @@ def returns_list(conn, window, q: str | None = None) -> list:
     clause, params = _created_clause("r.created_at", window)
     rows = conn.execute(
         f"""
-        SELECT r.id, i.name AS item_name, r.qty, r.amount, r.cost, r.created_at
+        SELECT r.id, i.name AS item_name, r.qty, r.amount, r.cost, r.created_at,
+               r.udhaar_id, c.name AS udhaar_customer
         FROM returns r
         JOIN items i ON i.id = r.item_id
+        LEFT JOIN udhaar u ON u.id = r.udhaar_id
+        LEFT JOIN customers c ON c.id = u.customer_id
         WHERE {clause}
         ORDER BY r.created_at DESC, r.id DESC
         """,
@@ -937,12 +967,14 @@ def returns_list(conn, window, q: str | None = None) -> list:
             "amount": money(row["amount"]),
             "cost": money(row["cost"]),
             "created_at": row["created_at"],
+            "udhaar_id": row["udhaar_id"],
+            "udhaar_customer": row["udhaar_customer"],
         }
         for row in rows
     ]
     if not q:
         return listed
-    return [row for row in listed if _has(row["item_name"], q)]
+    return [row for row in listed if _has(row["item_name"], q) or _has(row["udhaar_customer"], q)]
 
 
 def udhaar_entries(conn, q: str | None = None, window=None) -> list:
@@ -1008,6 +1040,7 @@ def _udhaar_profit_on(conn, day: str) -> float:
         (day,),
     ).fetchall()
     people = {}
+    cuts = _udhaar_cuts(conn)
     for row in rows:
         bucket = people.setdefault(row["customer_id"], {"gave": [], "got": []})
         item = {
@@ -1017,7 +1050,10 @@ def _udhaar_profit_on(conn, day: str) -> float:
             "created_at": row["created_at"],
             "against_id": row["against_id"],
         }
-        bucket["gave" if row["type"] == "gave" else "got"].append(item)
+        if row["type"] == "gave":
+            bucket["gave"].append(_cut_gave(item, cuts))
+        else:
+            bucket["got"].append(item)
     profit = 0.0
     for bucket in people.values():
         upto_day = [g for g in bucket["got"] if str(g["created_at"] or "")[:10] <= day]
@@ -1049,7 +1085,7 @@ def munafa_today(conn) -> dict:
         f"""
         SELECT COALESCE(SUM(amount - cost), 0) AS loss
         FROM returns
-        WHERE {_day_clause()}
+        WHERE udhaar_id IS NULL AND {_day_clause()}
         """,
         (day,),
     ).fetchone()

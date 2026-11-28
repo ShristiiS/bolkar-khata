@@ -30,6 +30,7 @@
       cash: "Cash",
       upi: "UPI",
       munafaKam: "Munafa kam hua",
+      udhaarSeKata: "{name} ke udhaar se kata",
       aaj: "Aaj",
       entries: "Entries",
       add: "+ Nayi entry",
@@ -273,6 +274,7 @@
       cash: "कैश",
       upi: "UPI",
       munafaKam: "मुनाफ़ा कम हुआ",
+      udhaarSeKata: "{name} के उधार से कटा",
       aaj: "आज",
       entries: "एंट्री",
       add: "+ नई एंट्री",
@@ -2502,7 +2504,7 @@
       var back = unitPrice(row);
       return [
         cell(clock(row.created_at), { color: "#586076" }),
-        cell(row.item_name, { weight: 700 }),
+        cell(row.udhaar_customer ? row.item_name + " · " + t("udhaarSeKata").replace("{name}", row.udhaar_customer) : row.item_name, { weight: 700 }),
         cell(plainNum(row.qty), { right: true }),
         cell(back == null ? "—" : inr(back), { right: true }),
         cell("−" + inr(row.amount), { right: true, weight: 800, color: "#B42318" })

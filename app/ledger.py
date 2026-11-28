@@ -787,6 +787,17 @@ def save_return(conn, body) -> dict:
     if qty > allowed + 1e-9:
         return _too_many_returns(item["name"], sold, allowed, qty)
 
+    lead = ""
+    customer_name = _text(body.get("customer"))
+    if customer_name:
+        customer = _find(conn, "customers", customer_name)
+        if customer is None:
+            return _unknown("customer", customer_name)
+        cut = _return_from_udhaar(conn, body, customer, item, qty)
+        if cut is not None:
+            return cut
+        lead = f"{customer['name']} ka is saaman ka baaki udhaar nahi mila, isliye paise wapas: "
+
     prior = _prior_sale_for_return(conn, item["id"])
     refund = None
     if _provided(body, "amount"):
@@ -825,9 +836,55 @@ def save_return(conn, body) -> dict:
     return _saved(
         "returns",
         cur.lastrowid,
-        f"{_fmt(qty)} {item['name']} wapas aaya, {_fmt(amount)} rupaye.",
+        f"{lead}{_fmt(qty)} {item['name']} wapas aaya, {_fmt(amount)} rupaye.",
         [change],
     )
+
+
+def _return_from_udhaar(conn, body, customer, item, qty):
+    """Item came back from a customer who has not paid for it yet:
+    lower that customer's udhaar instead of giving money back (no profit change).
+    Returns None when there is no unpaid udhaar of this item that can take it."""
+    detail = customer_detail(conn, customer["id"])
+    rows = sorted(
+        (detail or {}).get("rows") or [],
+        key=lambda row: (row.get("created_at") or "", row["id"]),
+        reverse=True,
+    )
+    spoken = None
+    if _provided(body, "amount"):
+        spoken = _positive(body.get("amount"))
+    elif _provided(body, "total"):
+        spoken = _positive(body.get("total"))
+    for row in rows:
+        if row.get("item_name") != item["name"]:
+            continue
+        have = float(row.get("qty") or 0)
+        baaki = float(row.get("baaki") or 0)
+        if have + 1e-9 < qty or baaki <= 0 or have <= 0:
+            continue
+        unit = float(row["amount"]) / have
+        value = money(spoken if spoken is not None else unit * qty)
+        if value > baaki + 1e-9:
+            continue
+        cost = money(float(row.get("cost") or 0) / have * qty)
+        change = _apply_stock(conn, item["id"], item["name"], item["qty"], qty)
+        cur = conn.execute(
+            """
+            INSERT INTO returns (item_id, qty, amount, cost, note, created_at, udhaar_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (item["id"], qty, value, cost, _note(body), _now(), row["id"]),
+        )
+        left = money(max(float(detail.get("balance") or 0) - value, 0))
+        return _saved(
+            "returns",
+            cur.lastrowid,
+            f"{_fmt(qty)} {item['name']} wapas aaya. {customer['name']} ke udhaar se "
+            f"{_fmt(value)} rupaye kam. Ab {customer['name']} pe {_fmt(left)} rupaye baaki.",
+            [change],
+        )
+    return None
 
 
 def _prior_sale_for_return(conn, item_id: int):
@@ -904,6 +961,13 @@ def _delete_udhaar(conn, row_id: int):
     if row is None:
         return None
     if row["type"] == "gave":
+        came_back = conn.execute(
+            "SELECT COUNT(*) AS n FROM returns WHERE udhaar_id = ?", (row_id,)
+        ).fetchone()["n"]
+        if came_back:
+            return _blocked(
+                "Is udhaar ka kuch saaman wapas aa chuka hai. Pehle Wapas wali entry hatao."
+            )
         detail = customer_detail(conn, row["customer_id"])
         for entry in (detail or {}).get("rows") or []:
             if entry["id"] == row_id and float(entry.get("mila") or 0) > 0:

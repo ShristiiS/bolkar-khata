@@ -592,6 +592,8 @@ def _instructions() -> str:
         "On a PURCHASE, the cost goes in cp (per item) or total (whole lot); "
         "if they also say what they will sell it for (bechenge, bechne ka, selling), put that in sp. "
         "Never put the same amount in two fields.\n"
+        "On a RETURN, if they say which customer brought it back (e.g. Ramesh ne wapas kiya), "
+        "put that name in customer. "
         "On a RETURN, if they say a refund amount in rupees, put that TOTAL refund "
         'in amount (not price, not per-item). '
         "On a purchase, paid_now is the amount handed over now, and paid is "
@@ -1214,6 +1216,8 @@ def _sale_body(fields) -> dict:
 
 def _return_body(fields) -> dict:
     body = {"item": fields["item"], "qty": fields["qty"]}
+    if fields.get("customer"):
+        body["customer"] = fields["customer"]
     amount = _amount(fields)
     if amount is not None:
         body["amount"] = amount
@@ -1547,6 +1551,8 @@ def _reply(conn, intent, fields, result) -> str:
         return f"{fields.get('supplier')} ko {_say(row['amount'])} diye. Baaki {_say(dues)}."
     if intent == "RETURN":
         row = conn.execute("SELECT qty FROM returns WHERE id = ?", (result["id"],)).fetchone()
+        if fields.get("customer") and result.get("message"):
+            return f"{result['message']} Stock {_say(left)} hua."
         return f"{_say(row['qty'])} {_short(fields.get('item'))} wapas aaya. Stock {_say(left)} hua."
     row = conn.execute(
         "SELECT category, amount FROM expenses WHERE id = ?", (result["id"],),

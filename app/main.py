@@ -704,6 +704,7 @@ def returns(
                 "qty": row["qty"],
                 "amount": row["amount"],
                 "created_at": row["created_at"],
+                "udhaar_customer": row.get("udhaar_customer"),
             }
             for row in page
         ]
@@ -713,7 +714,7 @@ def returns(
             _span=span,
             returns=public,
             total=money(sum(row["amount"] for row in rows)),
-            returns_loss=money(sum(row["amount"] - row["cost"] for row in rows)),
+            returns_loss=money(sum(row["amount"] - row["cost"] for row in rows if not row.get("udhaar_id"))),
             total_count=total,
             has_more=has_more,
         )

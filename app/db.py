@@ -56,6 +56,14 @@ def init_db() -> None:
                 "ALTER TABLE items ADD COLUMN supplier_id INTEGER REFERENCES suppliers(id)"
             )
             changed = True
+        return_columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(returns)")
+        }
+        if "udhaar_id" not in return_columns:
+            conn.execute(
+                "ALTER TABLE returns ADD COLUMN udhaar_id INTEGER REFERENCES udhaar(id)"
+            )
+            changed = True
         if changed:
             conn.commit()
     finally:
