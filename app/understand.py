@@ -1,8 +1,17 @@
-"""Turn a spoken or typed line into ledger saves. Rules first, OpenAI if a key is set."""
+"""Turn a spoken or typed line into ledger saves.
 
+Free cloud models (Pollinations, then OVHcloud AI Endpoints) read every sentence
+with no key required. A local Ollama model is used only when that profile is
+running and the model is already in memory.
+"""
+
+import copy
+import difflib
 import json
 import os
 import re
+import threading
+import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -21,271 +30,1137 @@ from app.ledger import (
 
 TABS = {"bolo", "stock", "sales", "returns", "udhaar", "purchases", "expenses"}
 INTENTS = {
-    "STOCK_ADD", "PRICE_CHANGE", "PURCHASE", "UDHAAR_GOT", "UDHAAR_GAVE",
-    "SUPPLIER_PAYMENT", "RETURN", "EXPENSE", "SALE",
+    "SALE", "RETURN", "UDHAAR_GAVE", "UDHAAR_GOT", "PURCHASE",
+    "SUPPLIER_PAYMENT", "EXPENSE", "STOCK_ADD", "PRICE_CHANGE", "CANCEL",
 }
-INTENT_ALIAS = {
-    "UDHAAR GAVE": "UDHAAR_GAVE",
-    "UDHAAR GOT": "UDHAAR_GOT",
-    "SUPPLIER PAYMENT": "SUPPLIER_PAYMENT",
-}
-NOT_UNDERSTOOD = (
-    "Samajh nahi aaya. Aise boliye: '4 Doodh beche' ya 'Gupta ji ko 2 Atta udhaar'"
-)
-CANCELLED = "Theek hai, kuch nahi likha."
-QTY_INTENTS = {"SALE", "PURCHASE", "RETURN", "UDHAAR_GAVE", "STOCK_ADD"}
-MONEY_INTENTS = {"UDHAAR_GOT", "SUPPLIER_PAYMENT", "EXPENSE"}
+SAVE_INTENTS = INTENTS - {"CANCEL"}
 LEDGER_TABLES = {
     "sales", "udhaar", "purchases", "supplier_payments", "expenses", "returns",
 }
+NUMBER_KEYS = ("qty", "price", "cp", "sp", "total", "paid_now", "low_alert", "amount")
+TEXT_KEYS = ("item", "customer", "supplier", "paid", "mode", "category", "against_item")
+NEEDS_ITEM = {"SALE", "RETURN", "UDHAAR_GAVE", "PURCHASE", "STOCK_ADD", "PRICE_CHANGE"}
+NEEDS_QTY = {"SALE", "RETURN", "UDHAAR_GAVE", "PURCHASE", "STOCK_ADD"}
 
-DEV_WORDS = {
-    "दूध": "doodh", "आटा": "aata", "चीनी": "cheeni", "बेचे": "beche", "बेचा": "becha",
-    "बेची": "bechi", "बेच": "bech", "बिका": "bika", "बिकी": "biki", "उधार": "udhaar",
-    "उधर": "udhar", "रुपये": "rupaye", "रुपए": "rupaye", "रुपया": "rupaya",
-    "सप्लायर": "supplier", "स्टॉक": "stock", "जोड़ो": "jodo",
-    "दाम": "daam", "कंपनी": "company", "कम्पनी": "company", "नया": "naya",
-    "सामान": "saaman", "और": "aur", "फिर": "phir", "उसके": "uske",
-    "एक": "ek", "दो": "do", "तीन": "teen", "चार": "char", "पाँच": "paanch",
-    "पांच": "paanch", "छह": "chhe", "सात": "saat", "आठ": "aath", "नौ": "nau",
-    "दस": "das", "बीस": "bees", "पच्चीस": "pachees", "तीस": "tees", "चालीस": "chalis",
-    "पचास": "pachas", "साठ": "saath", "सत्तर": "sattar", "अस्सी": "assi", "नब्बे": "nabbe",
-    "सौ": "sau", "हजार": "hazaar", "हज़ार": "hazaar", "डेढ़": "dedh", "ढाई": "dhai",
-    "आधा": "aadha", "लिए": "liye", "लिया": "liya", "खरीदा": "kharida", "खरीदे": "kharide",
-    "खरीदी": "kharidi", "मंगाए": "mangaye", "मंगवाए": "mangaye", "आए": "aaye",
-    "आया": "aaya", "दिए": "diye", "दिया": "diya", "वापस": "wapas", "वापिस": "wapas",
-    "जमा": "jama", "किए": "kiye", "किया": "kiya", "खर्च": "kharch", "खर्चा": "kharcha",
-    "किराया": "kiraya", "भाड़ा": "bhada", "बिल": "bill", "नहीं": "nahi", "नही": "nahi",
-    "हाँ": "haan", "हां": "haan", "से": "se", "को": "ko", "ने": "ne", "का": "ka",
-    "की": "ki", "के": "ke", "पे": "pe", "में": "mein", "बाकी": "baaki", "बाद": "baad",
-}
-VOWELS = {
-    "अ": "a", "आ": "aa", "इ": "i", "ई": "ee", "उ": "u", "ऊ": "oo",
-    "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au", "ऋ": "ri", "ऑ": "o",
-}
-MATRA = {
-    "ा": "aa", "ि": "i", "ी": "ee", "ु": "u", "ू": "oo",
-    "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ृ": "ri",
-}
-CONSONANTS = {
-    "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "ng",
-    "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "ny",
-    "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n",
-    "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
-    "प": "p", "फ": "f", "ब": "b", "भ": "bh", "म": "m",
-    "य": "y", "र": "r", "ल": "l", "व": "v", "श": "sh", "ष": "sh", "स": "s", "ह": "h",
-    "ळ": "l", "क़": "k", "ख़": "kh", "ग़": "g", "ज़": "z", "ड़": "r", "ढ़": "rh", "फ़": "f",
-}
-ONES = {
-    "ek": 1, "do": 2, "teen": 3, "tin": 3, "char": 4, "chaar": 4,
-    "paanch": 5, "panch": 5, "chhe": 6, "che": 6, "chhah": 6,
-    "saat": 7, "sat": 7, "aath": 8, "ath": 8, "nau": 9, "das": 10,
-    "gyarah": 11, "gyara": 11, "barah": 12, "bara": 12, "terah": 13,
-    "chaudah": 14, "pandrah": 15, "pandra": 15, "solah": 16, "satrah": 17,
-    "atharah": 18, "unnees": 19, "unnis": 19, "bees": 20, "pachees": 25,
-    "pachchees": 25, "tees": 30, "chalis": 40, "pachas": 50, "pachaas": 50,
-    "saath": 60, "sath": 60, "sattar": 70, "assi": 80, "nabbe": 90,
-    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
-    "seven": 7, "eight": 8, "nine": 9, "ten": 10,
-}
-FRAC = {"dedh": 1.5, "dhai": 2.5, "aadha": 0.5, "adha": 0.5, "half": 0.5}
-SCALES = {"sau": 100, "hazaar": 1000, "hazar": 1000}
-ALIASES = {
-    "cheeni": "chini", "chini": "chini", "sugar": "chini",
-    "aata": "atta", "aataa": "atta", "atta": "atta",
-    "biskut": "biscuit", "biscuit": "biscuit",
-}
-PURCHASE_VERBS = {
-    "liye", "liya", "kharide", "kharida", "kharidi", "kharid",
-    "mangaye", "mangaya", "mangayi", "mangwaye", "mangwaya",
-}
-ARRIVED = {"aaye", "aaya", "aayi"}
-SALE_VERBS = {"beche", "becha", "bechi", "bech", "bika", "biki", "sold"}
-GOT_VERBS = {"diye", "diya", "jama"}
-CP_WORDS = {"kharid", "kharida", "kharidi", "khareed", "cost", "cp", "lagat"}
-SP_WORDS = {"bech", "bechne", "bechenge", "sp", "selling", "mrp", "rate", "daam"}
-UNIT_WORDS = {"piece", "packet", "pkt", "kilo", "kg", "dabba", "bori", "darjan", "litre", "liter"}
-MONEY_WORDS = {"rupaye", "rupaya", "rupee", "rupees", "rs", "kul", "total"}
-EXPENSE_STRONG = {"kharcha", "kharch", "bhada", "kiraya", "bill"}
-EXPENSE_WEAK = {"auto", "chai", "bijli"}
-UPI_WORDS = {"upi", "online", "gpay", "phonepe", "paytm", "googlepay"}
-CANCEL_WORDS = {"nahi", "nahin", "cancel"}
-HAAN_WORDS = {"haan", "han", "ha", "yes", "haanji"}
-MARKERS = {"se", "ko", "ne"}
-SKIP = {
-    "se", "ko", "ne", "ka", "ki", "ke", "mein", "me", "mai", "pe", "par", "per",
-    "aur", "ya", "hai", "hain", "ho", "tha", "thi", "the", "gaya", "gaye", "gayi",
-    "rupaye", "rupaya", "rupee", "rupees", "rs", "wala", "wale", "wali",
-    "ji", "bhai", "bhaiya", "didi", "sahab", "sahib", "paise", "paisa",
-    "baaki", "baqi", "paid", "cash", "udhaar", "udhar", "payment", "return",
-    "wapas", "vapas", "online", "gpay", "phonepe", "paytm", "googlepay", "upi",
-    "baad", "uske", "haan", "han", "nahi", "nahin", "cancel", "jama", "bill",
-    "kharcha", "kharch", "bhada", "kiraya", "de", "kiye", "kiya", "kardo", "karo",
-    "kar", "ab", "hisaab", "alert", "minimum", "kam", "hone", "lagat", "cost",
-    "kul", "total", "supplier", "company", "stock", "naya", "saaman", "jodo",
-    "jodiye", "add", "daalo", "daal", "bechne", "bechenge", "selling", "mrp",
-    "rate", "daam", "khareed", "cp", "sp", "phir",
-} | PURCHASE_VERBS | ARRIVED | SALE_VERBS | GOT_VERBS | UNIT_WORDS
-FIELD_KEYS = (
-    "item", "qty", "unit_price", "total", "amount", "customer", "supplier",
-    "paid", "mode", "category", "against_id", "available", "allowed", "options", "prompt",
-    "cp", "sp", "price_slot", "paid_now", "low_alert", "unit", "item_words",
+NOT_UNDERSTOOD = "Samajh nahi aaya. Form se entry kariye."
+CANCELLED = "Theek hai, kuch nahi likha."
+DOWNLOADING = (
+    "AI model abhi download ho raha hai. Thodi der mein phir boliye, "
+    "ya form se entry kariye."
 )
-SIZE_WORDS = {"kg", "g", "gm", "ml", "l", "ltr", "litre", "liter", "pack", "pkt"}
+LOADING = "AI model load ho raha hai, ek minute mein phir boliye."
+NOT_RUNNING = "AI model nahi chal raha. Form se entry kariye."
+BOTH_FAIL = "AI se jud nahi paya. Thodi der mein phir boliye, ya form se entry kariye."
+_FREE_GAP = 45
+_OVH_GAP = 60
+_OVH_BURST = 2
+_OVH_REFRESH = 30 * 60
+_OVH_DEFAULT = "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1"
+_OVH_SKIP = re.compile(
+    r"embed|tts|whisper|diffusion|guard|translate|summaris|vl-|vision|image|bge-|stable-diffusion",
+    re.IGNORECASE,
+)
+_free_gate = threading.Lock()
+_free_next = 0.0
+_free_forced = 0.0
+_free_error = None
+_ovh_gate = threading.Lock()
+_ovh_models = []
+_ovh_off = "starting"
+_ovh_checked = 0.0
+_ovh_calls = {}
+_ovh_forced = {}
+_PHONE = re.compile(r"(?:\+?\d[\d\s\-()]{8,}\d)")
+YES_WORDS = {
+    "haan", "han", "ha", "yes", "ok", "okay", "theek", "thik", "theek hai", "thik hai",
+    "haan ji", "han ji", "हाँ", "हां", "हा", "हाँ जी", "हां जी", "ठीक", "ठीक है",
+}
+NO_WORDS = {
+    "nahi", "nahin", "na", "no", "cancel", "nahi ji", "nahin ji",
+    "नहीं", "नही", "ना", "नहीं जी", "नही जी",
+}
+
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "entries": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "intent": {"type": "string"},
+                    "fields": {
+                        "type": "object",
+                        "properties": {
+                            "item": {"type": "string"},
+                            "qty": {"type": "number"},
+                            "price": {"type": "number"},
+                            "cp": {"type": "number"},
+                            "sp": {"type": "number"},
+                            "total": {"type": "number"},
+                            "customer": {"type": "string"},
+                            "supplier": {"type": "string"},
+                            "paid": {"type": "string"},
+                            "paid_now": {"type": "number"},
+                            "mode": {"type": "string"},
+                            "category": {"type": "string"},
+                            "low_alert": {"type": "number"},
+                            "against_item": {"type": "string"},
+                        },
+                    },
+                    "new_names": {"type": "array", "items": {"type": "string"}},
+                    "confidence": {"type": "number"},
+                },
+                "required": ["intent", "fields"],
+            },
+        },
+        "missing": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "field": {"type": "string"},
+                    "question": {"type": "string"},
+                },
+                "required": ["field", "question"],
+            },
+        },
+    },
+    "required": ["entries", "missing"],
+}
+
+_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
 
-def _can_accept(value) -> bool:
-    if isinstance(value, bool) or value is None:
-        return False
-    try:
-        return float(value) > 0
-    except (TypeError, ValueError):
-        return False
+def local_ai_status() -> tuple:
+    """Return (ready|loading|downloading|off, model name). Never raises."""
+    model = _local_model()
+    tags = _get_json(_local_url() + "/api/tags")
+    if tags is None:
+        return "off", model
+    if not _model_listed(tags, model):
+        return "downloading", model
+    if _model_in_memory(model):
+        return "ready", model
+    return "loading", model
+
+
+def ovh_ai_status() -> str:
+    """Return 'on (<n> models)' or 'off' for /api/health."""
+    _ensure_ovh_models()
+    with _ovh_gate:
+        count = len(_ovh_models)
+    if count <= 0:
+        return "off"
+    return f"on ({count} models)"
 
 
 def understand(conn, body) -> dict:
-    body = body if isinstance(body, dict) else {}
-    text = body.get("text")
-    if not isinstance(text, str) or not text.strip():
-        return _not_understood()
-    entry_id = _entry_id(conn, body.get("entry_id"))
+    try:
+        return _understand(conn, body if isinstance(body, dict) else {})
+    except Exception as error:
+        return {"status": "ai_not_ready", "reply": BOTH_FAIL, "ai_error": type(error).__name__}
+
+
+def _understand(conn, body) -> dict:
+    text = _digits(body.get("text") or "").strip()
+    if not text:
+        return {"status": "not_understood", "reply": NOT_UNDERSTOOD}
     context = body.get("context") if isinstance(body.get("context"), dict) else None
-    if context and context.get("intent"):
-        return _continue(conn, text, context, entry_id)
-    tab = body.get("tab") if isinstance(body.get("tab"), str) else ""
-    tab = tab.strip().lower()
-    if tab not in TABS:
-        tab = ""
-    if os.environ.get("OPENAI_API_KEY", "").strip():
-        clauses = _openai_clauses(conn, text, tab)
-        if clauses:
-            return _execute(conn, clauses, entry_id)
-    return _execute(conn, _rules_clauses(conn, text, tab), entry_id)
+    entry_id = _entry_id(conn, body.get("entry_id"))
+    answered = _take_answer(conn, text, context, entry_id)
+    if answered is not None:
+        return answered
+    filled = _fill_pending(conn, text, context, entry_id)
+    if filled is not None:
+        return filled
+    tab = body.get("tab") if body.get("tab") in TABS else "bolo"
+    alternatives = _clean_alternatives(body.get("alternatives"))
+    parsed, engine = _cloud_parse(conn, text, tab, context, alternatives)
+    if isinstance(parsed, dict) and parsed.get("_wait"):
+        return _wait_result(parsed["_wait"])
+    if parsed is not None:
+        return _decide(conn, _hold_disputed(parsed, alternatives), engine or "free", entry_id)
+    if _model_in_memory():
+        parsed = _local_parse(conn, text, tab, context, alternatives)
+        if parsed is not None:
+            return _decide(conn, _hold_disputed(parsed, alternatives), "local", entry_id)
+    return {"status": "ai_not_ready", "reply": BOTH_FAIL, "ai_error": _free_error or "unavailable"}
 
 
-def _continue(conn, text, context, entry_id) -> dict:
-    tokens = _prepare(text)
-    words = [token for token in tokens if isinstance(token, str)]
-    if words and all(word in CANCEL_WORDS for word in words):
-        return {"status": "cancelled", "reply": CANCELLED}
-    clauses = _clauses_from(context)
-    index = context.get("index") or 0
-    if not isinstance(index, int) or index < 0 or index >= len(clauses):
-        index = 0
-    clause = clauses[index]
-    fields = _clean_fields(context.get("fields")) or clause["fields"]
-    field = context.get("field") or ""
-    if words and any(word in HAAN_WORDS for word in words) and fields.get("available") is not None:
-        fields["qty"] = fields["available"]
-        fields.pop("available", None)
-        fields.pop("options", None)
-    elif words and any(word in HAAN_WORDS for word in words) and _can_accept(fields.get("allowed")):
-        fields["qty"] = fields["allowed"]
-        fields.pop("allowed", None)
-        fields.pop("options", None)
-    elif words and any(word in HAAN_WORDS for word in words) and field == "confirm":
-        clause["intent"] = "PURCHASE"
+def _cloud_parse(conn, text, tab, context, alternatives):
+    """Try Pollinations then OVH models. Return (parsed|_wait dict, engine) or (None, None)."""
+    global _free_error
+    _ensure_ovh_models()
+    messages = _messages(conn, text, tab, context, alternatives)
+    tried = False
+    last_error = None
+    for kind, model in _cloud_slots():
+        engine = _slot_engine(kind, model)
+        if _slot_seconds_left(kind, model) > 0:
+            continue
+        tried = True
+        result = _post_slot(kind, model, messages)
+        if result["code"] in (402, 429):
+            default = _OVH_GAP if kind == "ovh" else _FREE_GAP
+            retry = _retry_after(result, default)
+            _mark_slot_busy(kind, model, retry)
+            reason = result["label"] or str(result["code"])
+            print(f"ai error engine={engine} {reason} {(result.get('text') or '')[:200]} ms={result['ms']}", flush=True)
+            continue
+        _record_slot_call(kind, model)
+        parsed, reason, body = _read_free(result)
+        if parsed is not None:
+            _free_error = None
+            print(f"ai ok engine={engine} ms={result['ms']}", flush=True)
+            return parsed, engine
+        last_error = reason or "error"
+        _free_error = last_error
+        print(f"ai error engine={engine} {last_error} {(body or '')[:200]} ms={result['ms']}", flush=True)
+    soonest = _soonest_busy()
+    if soonest is not None and (not tried or last_error is None):
+        return {"_wait": soonest}, None
+    return None, None
+
+
+def _soonest_busy():
+    """Smallest seconds until a cloud slot is free, or None if any slot is free now."""
+    soonest = None
+    for kind, model in _cloud_slots():
+        left = _slot_seconds_left(kind, model)
+        if left <= 0:
+            return None
+        if soonest is None or left < soonest:
+            soonest = left
+    return soonest
+
+
+def _cloud_slots():
+    slots = [("free", None)]
+    with _ovh_gate:
+        models = list(_ovh_models)
+    for name in models:
+        slots.append(("ovh", name))
+    return slots
+
+
+def _slot_engine(kind, model) -> str:
+    if kind == "ovh":
+        return f"ovh:{model}"
+    return "free"
+
+
+def _slot_seconds_left(kind, model) -> int:
+    if kind == "free":
+        return _free_seconds_left()
+    return _ovh_seconds_left(model)
+
+
+def _mark_slot_busy(kind, model, seconds) -> None:
+    if kind == "free":
+        _set_free_next(seconds, forced=True)
+        return
+    when = time.monotonic() + max(1, int(seconds))
+    with _ovh_gate:
+        _ovh_forced[model] = when
+
+
+def _record_slot_call(kind, model) -> None:
+    if kind == "free":
+        if not _pollinations_key():
+            _set_free_next(_FREE_GAP)
+        return
+    now = time.monotonic()
+    with _ovh_gate:
+        stamps = [t for t in _ovh_calls.get(model, []) if now - t < _OVH_GAP]
+        stamps.append(now)
+        _ovh_calls[model] = stamps[-_OVH_BURST:]
+
+
+def _ovh_seconds_left(model) -> int:
+    now = time.monotonic()
+    with _ovh_gate:
+        forced = _ovh_forced.get(model, 0.0) - now
+        stamps = [t for t in _ovh_calls.get(model, []) if now - t < _OVH_GAP]
+        _ovh_calls[model] = stamps
+        if len(stamps) < _OVH_BURST:
+            gap = 0.0
+        else:
+            gap = _OVH_GAP - (now - min(stamps))
+    left = forced if forced > gap else gap
+    if left <= 0:
+        return 0
+    return int(left + 0.999)
+
+
+def _post_slot(kind, model, messages):
+    if kind == "free":
+        payload = {
+            "model": _free_model(),
+            "messages": messages,
+            "response_format": {"type": "json_object"},
+        }
+        return _post_chat(_free_url(), payload, 45, auth=_pollinations_key())
+    payload = {
+        "model": model,
+        "messages": messages,
+        "response_format": {"type": "json_object"},
+    }
+    return _post_chat(_ovh_url().rstrip("/") + "/chat/completions", payload, 30, auth="")
+
+
+def _ensure_ovh_models() -> None:
+    now = time.monotonic()
+    with _ovh_gate:
+        due = (now - _ovh_checked) >= _OVH_REFRESH or _ovh_checked <= 0
+    if due:
+        _refresh_ovh_models()
+
+
+def _refresh_ovh_models() -> None:
+    global _ovh_models, _ovh_off, _ovh_checked
+    url = _ovh_url().rstrip("/") + "/models"
+    payload = _get_json(url, timeout=15)
+    with _ovh_gate:
+        _ovh_checked = time.monotonic()
+        if not isinstance(payload, dict):
+            _ovh_models = []
+            _ovh_off = "models fetch failed"
+            print(f"ovh off: {_ovh_off}", flush=True)
+            return
+        rows = payload.get("data")
+        if not isinstance(rows, list):
+            _ovh_models = []
+            _ovh_off = "bad models payload"
+            print(f"ovh off: {_ovh_off}", flush=True)
+            return
+        names = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            name = str(row.get("id") or row.get("name") or "").strip()
+            if name:
+                names.append(name)
+        picked = _pick_ovh_models(names)
+        if not picked:
+            _ovh_models = []
+            _ovh_off = "no chat models"
+            print(f"ovh off: {_ovh_off}", flush=True)
+            return
+        _ovh_models = picked
+        _ovh_off = None
+
+
+def _pick_ovh_models(names) -> list:
+    chat = [name for name in names if name and not _OVH_SKIP.search(name)]
+    families = {"llama": [], "mistral": [], "qwen": [], "other": []}
+    for name in chat:
+        low = name.lower()
+        if "llama" in low:
+            families["llama"].append(name)
+        elif "mistral" in low:
+            families["mistral"].append(name)
+        elif "qwen" in low:
+            families["qwen"].append(name)
+        else:
+            families["other"].append(name)
+
+    def rank(name):
+        low = name.lower()
+        return (0 if "instruct" in low else 1, len(name), low)
+
+    picked = []
+    for key in ("llama", "mistral", "qwen"):
+        group = sorted(families[key], key=rank)
+        if group:
+            picked.append(group[0])
+    if len(picked) < 3:
+        rest = []
+        for key in ("llama", "mistral", "qwen", "other"):
+            for name in sorted(families[key], key=rank):
+                if name not in picked:
+                    rest.append(name)
+        for name in rest:
+            if len(picked) >= 3:
+                break
+            picked.append(name)
+    return picked[:3]
+
+
+def _read_free(result):
+    """Use choices[0].message.content only. Ignore reasoning."""
+    if result["raw"] is None:
+        return None, result["label"] or "error", result["text"]
+    try:
+        content = result["raw"]["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError):
+        return None, "empty content", result["text"]
+    if isinstance(content, dict):
+        loaded = _load_model(content)
+        dumped = json.dumps(content, ensure_ascii=False)
+        if loaded is None:
+            return None, "invalid", dumped
+        return loaded, None, dumped
+    if not isinstance(content, str) or not content.strip():
+        return None, "empty content", result["text"]
+    try:
+        parsed = json.loads(_json_object(content))
+    except (ValueError, json.JSONDecodeError) as error:
+        return None, type(error).__name__, content
+    loaded = _load_model(parsed)
+    if loaded is None:
+        return None, "invalid", content
+    return loaded, None, content
+
+
+def _json_object(text: str) -> str:
+    cleaned = re.sub(r"```(?:json)?", "", text, flags=re.IGNORECASE)
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start < 0 or end < start:
+        raise ValueError("no json object")
+    return cleaned[start:end + 1]
+
+
+def _wait_free_slot() -> None:
+    """Unused. The free-call gap is returned to the client instead of slept."""
+    return None
+
+
+def _free_seconds_left() -> int:
+    now = time.monotonic()
+    with _free_gate:
+        gap = 0 if _pollinations_key() else _free_next - now
+        forced = _free_forced - now
+    left = gap if gap > forced else forced
+    if left <= 0:
+        return 0
+    return int(left + 0.999)
+
+
+def _set_free_next(seconds, forced=False) -> None:
+    global _free_next, _free_forced
+    when = time.monotonic() + max(1, int(seconds))
+    with _free_gate:
+        if forced:
+            _free_forced = when
+        else:
+            _free_next = when
+
+
+def _wait_result(seconds) -> dict:
+    left = max(1, int(seconds))
+    return {"status": "wait", "seconds": left, "reply": f"{left} second mein samjhega…"}
+
+
+def _pollinations_key() -> str:
+    return os.environ.get("POLLINATIONS_API_KEY", "").strip()
+
+
+def _retry_after(result, default=None) -> int:
+    raw = str(result.get("retry_after") or "").strip()
+    if raw.isdigit():
+        return max(1, int(raw))
+    text = result.get("text") or ""
+    match = re.search(r"retry[-_ ]?after\D{0,16}(\d+)", text, flags=re.IGNORECASE)
+    if match:
+        return max(1, int(match.group(1)))
+    return max(1, int(default or _FREE_GAP))
+
+
+def _post_chat(url, payload, timeout, auth=""):
+    started = time.monotonic()
+    data = json.dumps(payload).encode("utf-8")
+    headers = {"Content-Type": "application/json"}
+    if auth:
+        headers["Authorization"] = "Bearer " + auth
+    request = Request(url, data=data, headers=headers, method="POST")
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            text = response.read().decode("utf-8", "replace")
+            status = getattr(response, "status", 200)
+        try:
+            raw = json.loads(text)
+        except json.JSONDecodeError:
+            return {"raw": None, "code": status, "text": text, "label": "JSONDecodeError", "ms": _ms(started), "retry_after": ""}
+        return {"raw": raw, "code": status, "text": text, "label": None, "ms": _ms(started), "retry_after": ""}
+    except HTTPError as error:
+        text = _error_body(error)
+        code = error.code
+        retry = ""
+        try:
+            retry = error.headers.get("Retry-After") or ""
+        except Exception:
+            retry = ""
+        try:
+            error.close()
+        except Exception:
+            pass
+        return {"raw": None, "code": code, "text": text, "label": str(code), "ms": _ms(started), "retry_after": retry}
+    except (URLError, TimeoutError, OSError, ValueError) as error:
+        return {"raw": None, "code": None, "text": "", "label": type(error).__name__, "ms": _ms(started), "retry_after": ""}
+
+
+def _post_free(payload):
+    """Backward-compatible Pollinations POST used by older tests."""
+    return _post_chat(_free_url(), payload, 45, auth=_pollinations_key())
+
+
+def _ms(started) -> int:
+    return int((time.monotonic() - started) * 1000)
+
+
+def _error_body(error) -> str:
+    try:
+        return error.read().decode("utf-8", "replace")
+    except Exception:
+        return ""
+
+
+def _local_parse(conn, text, tab, context, alternatives):
+    if not _model_in_memory():
+        return None
+    payload = {
+        "model": _local_model(),
+        "stream": False,
+        "think": False,
+        "keep_alive": -1,
+        "options": {"temperature": 0},
+        "format": SCHEMA,
+        "messages": _messages(conn, text, tab, context, alternatives),
+    }
+    raw = _post_json(
+        _local_url() + "/api/chat",
+        payload,
+        {"Content-Type": "application/json"},
+        40,
+    )
+    if not isinstance(raw, dict):
+        return None
+    message = raw.get("message") if isinstance(raw.get("message"), dict) else {}
+    return _load_model(message.get("content"))
+
+
+def _post_json(url, payload, headers, timeout):
+    data = json.dumps(payload).encode("utf-8")
+    request = Request(url, data=data, headers=headers, method="POST")
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError, json.JSONDecodeError):
+        return None
+
+
+def _messages(conn, text, tab, context, alternatives) -> list:
+    return [
+        {"role": "system", "content": _instructions()},
+        {"role": "user", "content": _user_prompt(conn, text, tab, context, alternatives)},
+    ]
+
+
+def _instructions() -> str:
+    return (
+        "You turn one shopkeeper utterance into JSON for a kirana cash book. "
+        "Reply with JSON only.\n"
+        "The transcript comes from speech recognition in Hindi or Hinglish. "
+        "It may contain mishearings and English sound-alike words. "
+        'Example: "poor dude" means "four doodh", and "bacha" may mean "becha". '
+        "Recover the intended meaning using the lists in the user message.\n"
+        "The current tab is a hint only. Do not trust it over the words.\n"
+        "If a pending question is set, the user is answering it. "
+        "Keep the known entries, fill in the answer, and return the full entries list.\n"
+        "Allowed intents: SALE, RETURN, UDHAAR_GAVE, UDHAAR_GOT, PURCHASE, "
+        "SUPPLIER_PAYMENT, EXPENSE, STOCK_ADD, PRICE_CHANGE, CANCEL.\n"
+        "Use the EXACT item, customer and supplier names from the lists when the user "
+        "means an existing one. Put any name that is not in the lists into new_names. "
+        "Never use helper words, verbs or payment words as names "
+        "(ko, se, pe, becha, liya, diye, rupaye, cash, upi, udhaar, wapas, haan, nahi).\n"
+        "If something required is missing, do not guess. Put it in missing with a short "
+        "Hinglish question.\n"
+        "Numbers must be greater than 0. Put a sum of money in total. "
+        "On a RETURN, if they say a refund amount in rupees, put that TOTAL refund "
+        'in amount (not price, not per-item). '
+        "On a purchase, paid_now is the amount handed over now, and paid is "
+        '"paid" or "baaki". mode is "cash" or "upi". '
+        "confidence is from 0 to 1. Use a low confidence when the intent or the name is unclear.\n"
+        "CANCEL means they do not want anything written.\n"
+        "Output shape: "
+        '{"entries":[{"intent":"SALE","fields":{"item":"","qty":0,"price":0,"cp":0,"sp":0,'
+        '"total":0,"customer":"","supplier":"","paid":"","paid_now":0,"mode":"",'
+        '"category":"","low_alert":0,"against_item":""},"new_names":[],"confidence":0}],'
+        '"missing":[{"field":"","question":""}]}\n'
+        "Examples:\n"
+        '1. "4 doodh aur 2 biscuit beche" -> {"entries":['
+        '{"intent":"SALE","fields":{"item":"Doodh (Amul 500ml)","qty":4,"mode":"cash"},"new_names":[],"confidence":0.95},'
+        '{"intent":"SALE","fields":{"item":"Biscuit (Parle-G)","qty":2,"mode":"cash"},"new_names":[],"confidence":0.95}'
+        '],"missing":[]}\n'
+        '2. "Gupta ji ko 2 atta udhaar" -> {"entries":['
+        '{"intent":"UDHAAR_GAVE","fields":{"customer":"Gupta ji","item":"Atta 5kg","qty":2},"new_names":[],"confidence":0.95}'
+        '],"missing":[]}\n'
+        '3. "Parle se 100 biscuit liye 800 rupaye 400 diye" -> {"entries":['
+        '{"intent":"PURCHASE","fields":{"supplier":"Parle","item":"Biscuit (Parle-G)","qty":100,"total":800,"paid_now":400,"paid":"baaki"},"new_names":[],"confidence":0.95}'
+        '],"missing":[]}\n'
+        '4. "2 doodh wapas aaya 50 rupaye" -> {"entries":['
+        '{"intent":"RETURN","fields":{"item":"Doodh (Amul 500ml)","qty":2,"amount":50},"new_names":[],"confidence":0.95}'
+        '],"missing":[]}\n'
+        '5. Pending question "Kitne doodh?", known fields a SALE of Doodh (Amul 500ml), user says "4" -> {"entries":['
+        '{"intent":"SALE","fields":{"item":"Doodh (Amul 500ml)","qty":4,"mode":"cash"},"new_names":[],"confidence":0.95}'
+        '],"missing":[]}\n'
+        "In real output, copy names from the lists in the user message. "
+        "The names in the examples are only a pattern."
+    )
+
+
+def _user_prompt(conn, text, tab, context, alternatives) -> str:
+    items, customers, suppliers = _catalog(conn, _focus_text(text, context, alternatives))
+    pending = "none"
+    known = "none"
+    if context:
+        pending = str(context.get("question") or context.get("reply") or "none")
+        known_entries = context.get("entries")
+        if known_entries:
+            known = json.dumps(_without_phones(known_entries), ensure_ascii=False)
+        elif context.get("fields"):
+            known = json.dumps(_without_phones(context.get("fields")), ensure_ascii=False)
+    return (
+        f"Transcript: {text}\n"
+        f"{_guess_block(alternatives)}"
+        f"Current tab (hint only): {tab}\n"
+        f"Pending question: {pending}\n"
+        f"Known fields: {known}\n"
+        f"Items (name, qty, cp, sp, supplier):\n{items}\n"
+        f"Customers (name, balance, pending udhaar items):\n{customers}\n"
+        f"Suppliers (name, dues, items):\n{suppliers}\n"
+    )
+
+
+_GUESS_NOTE = (
+    "These are speech-recognition guesses of the same sentence, possibly mixing Hindi and English "
+    "(e.g. 'ten' = 10, 'das' = 10, 'दोएस' may be 'das' or 'ten'). "
+    "Choose the meaning that best fits the shop data. "
+    "If the guesses disagree on a NUMBER or an ITEM and you cannot be sure, do not guess: "
+    "put it in missing with a question offering the options, e.g. 'Kitne Maggi? 2 ya 10?'."
+)
+
+
+def _guess_block(alternatives) -> str:
+    if not alternatives:
+        return ""
+    lines = [_GUESS_NOTE, "Speech guesses (best first):"]
+    for index, alt in enumerate(alternatives, start=1):
+        confidence = alt.get("confidence")
+        score = f"{confidence:.2f}" if isinstance(confidence, (int, float)) else "-"
+        lines.append(f"{index}. ({score}) {alt['text']}")
+    return "\n".join(lines) + "\n"
+
+
+def _catalog(conn, focus: str) -> tuple:
+    item_rows = [
+        row for row in conn.execute(
+            """
+            SELECT i.name, i.qty, i.cp, i.sp, s.name AS supplier
+            FROM items i
+            LEFT JOIN suppliers s ON s.id = i.supplier_id
+            ORDER BY i.id
+            """
+        ).fetchall()
+        if not _has_phone(row["name"]) and not _has_phone(row["supplier"])
+    ]
+    picked_items = _closest([row["name"] for row in item_rows], focus, 10)
+    item_by_name = {row["name"]: row for row in item_rows}
+    item_lines = []
+    for name in picked_items:
+        row = item_by_name[name]
+        item_lines.append(
+            f"{row['name']} | qty {_say(row['qty'])} | cp {_say(row['cp']) if row['cp'] is not None else '-'} "
+            f"| sp {_say(row['sp']) if row['sp'] is not None else '-'} | supplier {row['supplier'] or '-'}"
+        )
+    customer_rows = [
+        row for row in conn.execute("SELECT id, name FROM customers ORDER BY id")
+        if not _has_phone(row["name"])
+    ]
+    picked_customers = _closest([row["name"] for row in customer_rows], focus, 5)
+    customer_by_name = {row["name"]: row for row in customer_rows}
+    customer_lines = []
+    for name in picked_customers:
+        row = customer_by_name[name]
+        detail = customer_detail(conn, row["id"])
+        balance = detail["balance"] if detail else 0
+        pending = []
+        for item in (detail or {}).get("rows") or []:
+            if float(item.get("baaki") or 0) > 0 and item.get("item_name") and not _has_phone(item.get("item_name")):
+                if item["item_name"] not in pending:
+                    pending.append(item["item_name"])
+        customer_lines.append(
+            f"{row['name']} | balance {_say(balance)} | pending {', '.join(pending) if pending else '-'}"
+        )
+    supplier_rows = [
+        row for row in conn.execute("SELECT id, name FROM suppliers ORDER BY id")
+        if not _has_phone(row["name"])
+    ]
+    picked_suppliers = _closest([row["name"] for row in supplier_rows], focus, 5)
+    supplier_by_name = {row["name"]: row for row in supplier_rows}
+    supplier_lines = []
+    for name in picked_suppliers:
+        row = supplier_by_name[name]
+        detail = supplier_detail(conn, row["id"])
+        dues = detail["dues"] if detail else 0
+        names = [item for item in _supplier_item_names(conn, row["id"]) if not _has_phone(item)]
+        supplier_lines.append(
+            f"{row['name']} | dues {_say(dues)} | items {', '.join(names) if names else '-'}"
+        )
+    return (
+        "\n".join(item_lines) or "(none)",
+        "\n".join(customer_lines) or "(none)",
+        "\n".join(supplier_lines) or "(none)",
+    )
+
+
+def _supplier_item_names(conn, supplier_id) -> list:
+    rows = conn.execute(
+        """
+        SELECT name FROM (
+          SELECT i.name AS name FROM items i WHERE i.supplier_id = ?
+          UNION
+          SELECT i.name AS name FROM purchases p
+          JOIN items i ON i.id = p.item_id
+          WHERE p.supplier_id = ?
+        )
+        ORDER BY name
+        """,
+        (supplier_id, supplier_id),
+    ).fetchall()
+    return [row["name"] for row in rows]
+
+
+def _load_model(content):
+    if isinstance(content, dict):
+        parsed = content
+    elif isinstance(content, str):
+        try:
+            parsed = _parse_json(content)
+        except (ValueError, json.JSONDecodeError):
+            return None
     else:
-        merged = _merge_answer(tokens, field, fields, conn)
-        if merged is None:
-            return _ask(
-                clause["intent"], fields, field or "item",
-                fields.get("prompt") or "Dobara boliye?", clauses, index,
-            )
-        fields = merged
-    clause["fields"] = fields
-    clause["intent"] = _intent_name(clause.get("intent"))
-    return _execute(conn, clauses, entry_id)
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    raw_entries = parsed.get("entries")
+    raw_missing = parsed.get("missing") or []
+    if not isinstance(raw_entries, list) or not isinstance(raw_missing, list):
+        return None
+    entries = []
+    for raw in raw_entries:
+        entry = _clean_entry(raw)
+        if entry is None:
+            return None
+        entries.append(entry)
+    missing = []
+    for raw in raw_missing:
+        if not isinstance(raw, dict):
+            continue
+        field = str(raw.get("field") or "").strip()
+        question = str(raw.get("question") or "").strip()
+        if field and question:
+            missing.append({"field": field, "question": question})
+    if not entries and not missing:
+        return None
+    return {"entries": entries, "missing": missing}
 
 
-def _execute(conn, clauses, entry_id) -> dict:
-    saved = []
-    replies = []
-    for index, clause in enumerate(clauses):
-        intent = _intent_name(clause.get("intent"))
-        if intent not in INTENTS:
-            return _not_understood()
-        clause["intent"] = intent
-        outcome = _run(conn, intent, clause.get("fields") or {}, entry_id)
-        if outcome.get("status") != "saved":
-            return _attach(outcome, clauses, index)
-        saved.extend(outcome.get("rows") or [])
-        if outcome.get("reply"):
-            replies.append(outcome["reply"])
-        clause["fields"] = outcome.get("fields") or clause.get("fields") or {}
-    if not saved:
-        return _not_understood()
-    return {"status": "saved", "entries": saved, "reply": " ".join(replies)}
+def _clean_entry(raw):
+    if not isinstance(raw, dict):
+        return None
+    intent = str(raw.get("intent") or "").strip().upper().replace(" ", "_").replace("-", "_")
+    if intent not in INTENTS:
+        return None
+    fields_in = raw.get("fields") if isinstance(raw.get("fields"), dict) else {}
+    fields = {}
+    for key in TEXT_KEYS:
+        if key not in fields_in or fields_in.get(key) is None:
+            continue
+        text = _digits(fields_in.get(key)).strip()
+        if not text:
+            continue
+        if key == "mode":
+            text = text.lower()
+            if text not in ("cash", "upi"):
+                continue
+        if key == "paid":
+            text = text.lower()
+            if text not in ("paid", "baaki"):
+                continue
+        fields[key] = text
+    for key in NUMBER_KEYS:
+        if key not in fields_in or fields_in.get(key) in (None, ""):
+            continue
+        number = _number(fields_in.get(key))
+        if number is None or number <= 0:
+            continue
+        fields[key] = number
+    new_names = []
+    for name in raw.get("new_names") or []:
+        text = str(name).strip()
+        if text and text not in new_names:
+            new_names.append(text)
+    return {
+        "intent": intent,
+        "fields": fields,
+        "new_names": new_names,
+        "confidence": _confidence(raw.get("confidence")),
+    }
 
 
-def _rules_clauses(conn, text, tab) -> list:
-    cleaned = _normalise(text)
-    parts = _split_parts(cleaned)
+def _decide(conn, parsed, engine, entry_id) -> dict:
+    entries = [entry for entry in parsed["entries"] if entry["intent"] != "CANCEL"]
+    if parsed["entries"] and not entries:
+        return {"status": "cancelled", "reply": CANCELLED, "engine": engine}
+    if not entries and not parsed["missing"]:
+        return {"status": "not_understood", "reply": NOT_UNDERSTOOD, "engine": engine}
+    gap = _first_gap(parsed["missing"], entries)
+    if gap is not None:
+        return _ask_result(entries, gap["field"], gap["question"], engine)
     items = _names(conn, "items")
-    suppliers = _names(conn, "suppliers")
-    if len(parts) > 1 and all(_qualifies(part, items, suppliers) for part in parts):
-        own = [_keyword(_prepare(part), suppliers) for part in parts]
-        shared = next((intent for intent in own if intent), None)
-        clauses = []
-        for part, intent in zip(parts, own):
-            forced = intent or shared
-            clauses.append(_parse(conn, part, forced, "" if forced else tab))
-        _carry(clauses)
-        return clauses
-    return [_parse(conn, cleaned, None, tab)]
-
-
-def _parse(conn, text, forced, tab) -> dict:
-    tokens = _prepare(text) if isinstance(text, str) else text
-    if isinstance(text, str):
-        tokens = _prepare(text)
     customers = _names(conn, "customers")
     suppliers = _names(conn, "suppliers")
-    items = _names(conn, "items")
-    intent = forced or _keyword(tokens, suppliers)
-    roles = _tag_numbers(tokens, intent, items)
-    fields = _entities(tokens, intent, customers, suppliers, items, tab)
-    _apply_roles(tokens, roles, fields)
-    if intent is None:
-        intent = _tab_intent(tab, fields, tokens, items)
-        if intent == "PURCHASE":
-            _retag_paid(tokens, roles, fields)
-            _apply_roles(tokens, roles, fields)
-        _apply_leftovers(tokens, roles, fields, intent)
+    for entry in entries:
+        _canon(entry, items, customers, suppliers)
+    if any(_needs_confirm(entry, items, customers, suppliers) for entry in entries):
+        reply = " aur ".join(_sentence(entry) for entry in entries).rstrip(".") + ". Sahi hai?"
+        return {
+            "status": "confirm",
+            "reply": reply,
+            "context": _pending("confirm", entries, None, reply, engine),
+            "engine": engine,
+        }
+    return _save_all(conn, entries, entry_id, engine)
+
+
+def _first_gap(missing, entries):
+    if missing:
+        return missing[0]
+    for entry in entries:
+        for field in _required(entry):
+            return {"field": field, "question": _fallback_question(field, entry)}
+    return None
+
+
+def _required(entry) -> list:
+    intent = entry["intent"]
+    fields = entry["fields"]
+    missing = []
+    if intent in NEEDS_ITEM and not fields.get("item"):
+        missing.append("item")
+    if intent in NEEDS_QTY and fields.get("qty") is None:
+        missing.append("qty")
+    if intent in ("UDHAAR_GAVE", "UDHAAR_GOT") and not fields.get("customer"):
+        missing.append("customer")
+    if intent in ("PURCHASE", "SUPPLIER_PAYMENT") and not fields.get("supplier"):
+        missing.append("supplier")
+    if intent in ("UDHAAR_GOT", "SUPPLIER_PAYMENT", "EXPENSE") and _amount(fields) is None:
+        missing.append("total")
+    if intent == "EXPENSE" and not fields.get("category"):
+        missing.append("category")
+    if intent == "PRICE_CHANGE" and fields.get("price") is None and fields.get("sp") is None and fields.get("cp") is None:
+        missing.append("price")
+    return missing
+
+
+def _needs_confirm(entry, items, customers, suppliers) -> bool:
+    if entry["confidence"] < 0.7:
+        return True
+    fields = entry["fields"]
+    if fields.get("item") and _exact(fields.get("item"), items) is None:
+        return True
+    if fields.get("against_item") and _exact(fields.get("against_item"), items) is None:
+        return True
+    if fields.get("customer") and _exact(fields.get("customer"), customers) is None:
+        return True
+    if fields.get("supplier") and _exact(fields.get("supplier"), suppliers) is None:
+        return True
+    return False
+
+
+def _canon(entry, items, customers, suppliers) -> None:
+    fields = entry["fields"]
+    for key, names in (
+        ("item", items),
+        ("against_item", items),
+        ("customer", customers),
+        ("supplier", suppliers),
+    ):
+        found = _exact(fields.get(key), names)
+        if found:
+            fields[key] = found
+
+
+def _ask_result(entries, field, question, engine) -> dict:
+    return {
+        "status": "ask",
+        "reply": question,
+        "context": _pending("ask", entries, field, question, engine),
+        "engine": engine,
+    }
+
+
+def _pending(phase, entries, field, question, engine) -> dict:
+    stored = copy.deepcopy(entries)
+    fields = stored[0]["fields"] if stored else {}
+    if field:
+        fields = dict(fields)
+    context = {
+        "phase": phase,
+        "engine": engine,
+        "entries": stored,
+        "field": field,
+        "question": question,
+        "fields": fields,
+    }
+    return context
+
+
+def _take_answer(conn, text, context, entry_id):
+    if not context:
+        return None
+    word = _yes_no(text)
+    if word is None:
+        return None
+    engine = _known_engine(context)
+    if word == "no":
+        return {"status": "cancelled", "reply": CANCELLED, "engine": engine}
+    phase = context.get("phase")
+    if phase not in ("confirm", "not_enough_stock", "too_many_returns", "check_price") and context.get("field") != "confirm":
+        return None
+    entries = copy.deepcopy(context.get("entries") or [])
+    if not entries or any(entry.get("intent") not in SAVE_INTENTS for entry in entries):
+        return None
+    if phase == "not_enough_stock":
+        blocked = _apply_cap(entries, "available")
+        if blocked:
+            return _hold(context, engine)
+    elif phase == "too_many_returns":
+        blocked = _apply_cap(entries, "allowed")
+        if blocked:
+            return _hold(context, engine)
+    elif phase == "check_price":
+        for entry in entries:
+            entry.setdefault("fields", {})["price_ok"] = True
+    elif context.get("field") == "confirm":
+        for entry in entries:
+            if entry.get("intent") == "STOCK_ADD":
+                entry["intent"] = "PURCHASE"
+                entry["fields"].setdefault("paid", "baaki")
+    return _save_all(conn, entries, entry_id, engine)
+
+
+_NUMBER_FIELDS = {"qty", "amount", "price", "total", "paid_now", "cp", "sp"}
+
+
+def _fill_pending(conn, text, context, entry_id):
+    """Answer a pending question from the words alone. None means the AI is needed."""
+    if not isinstance(context, dict):
+        return None
+    phase = context.get("phase") or ""
+    field = str(context.get("field") or "")
+    if phase in ("confirm", "not_enough_stock", "too_many_returns", "check_price") or field == "confirm":
+        if field not in _NUMBER_FIELDS or _first_digits(text) is None:
+            return None
+    entries = copy.deepcopy(context.get("entries") or [])
+    if not entries:
+        return None
+    if field in _NUMBER_FIELDS:
+        number = _first_digits(text)
+        if number is None:
+            return None
+        _write_pending_field(entries, context, field, number)
+    elif field in ("customer", "supplier", "item", "against_item"):
+        found = _close_name(text, _pending_names(conn, context, field))
+        if not found:
+            return None
+        _write_pending_field(entries, context, field, found)
     else:
-        _apply_leftovers(tokens, roles, fields, intent)
-    if intent == "PURCHASE":
-        _retag_paid(tokens, roles, fields)
-        paid = _detect_paid(tokens)
-        if paid and "paid_now" not in fields:
-            fields["paid"] = paid
-    if intent == "SALE":
-        fields["mode"] = _detect_mode(tokens)
-    if intent == "EXPENSE" and "category" not in fields:
-        category = _category(tokens)
-        if category:
-            fields["category"] = category
-    if intent == "PRICE_CHANGE" and "sp" not in fields and "cp" not in fields:
-        leftover = _leftover_numbers(tokens, roles)
-        if leftover:
-            if any(token in CP_WORDS for token in tokens if isinstance(token, str)):
-                fields["cp"] = leftover[0]
-            else:
-                fields["sp"] = leftover[0]
-    unit = next((token for token in tokens if token in UNIT_WORDS), None)
-    if unit:
-        fields["unit"] = unit
-    return {"intent": intent, "fields": fields}
+        return None
+    if phase == "check_price":
+        for entry in entries:
+            (entry.get("fields") or {}).pop("price_ok", None)
+            if field == "price":
+                (entry.get("fields") or {}).pop("sp", None)
+    return _decide(conn, {"entries": entries, "missing": []}, _known_engine(context), entry_id)
 
 
-def _run(conn, intent, fields, entry_id) -> dict:
-    if fields.get("ask_party") and fields.get("options"):
-        return _ask(intent, fields, fields["ask_party"], _which(fields["options"]))
-    fields = _clean_fields(fields)
+def _write_pending_field(entries, context, field, value) -> None:
+    index = context.get("index")
+    target = None
+    if isinstance(index, int) and 0 <= index < len(entries):
+        target = entries[index]
+    else:
+        for entry in entries:
+            current = (entry.get("fields") or {}).get(field)
+            if current in (None, ""):
+                target = entry
+                break
+        if target is None:
+            target = entries[0]
+    fields = target.setdefault("fields", {})
+    fields[field] = value
+    if field == "amount":
+        fields["total"] = value
+
+
+def _first_digits(text):
+    match = re.search(r"\d+(?:\.\d+)?", _digits(text))
+    if not match:
+        return None
+    try:
+        number = float(match.group(0))
+    except ValueError:
+        return None
+    if number <= 0:
+        return None
+    return number
+
+
+def _pending_names(conn, context, field) -> list:
+    table = "items" if field in ("item", "against_item") else ("customers" if field == "customer" else "suppliers")
+    names = _names(conn, table)
+    question = str(context.get("question") or "").casefold()
+    mentioned = []
+    for name in names:
+        short = str(name).split("(")[0].strip().casefold()
+        if short and short in question:
+            mentioned.append(name)
+    return mentioned or names
+
+
+def _close_name(text, names):
+    raw = " ".join(str(text or "").strip().split())
+    if len(raw) < 2 or not re.search(r"[^\W\d_]", raw, flags=re.UNICODE):
+        return None
+    exact = _exact(raw, names)
+    if exact:
+        return exact
+    best_name = None
+    best = 0.0
+    second = 0.0
+    for name in names:
+        score = _name_score(raw, name)
+        if score > best:
+            second = best
+            best = score
+            best_name = name
+        elif score > second:
+            second = score
+    if best_name and (best >= 0.99 or (best >= 0.8 and best - second >= 0.08)):
+        return best_name
+    return None
+
+
+def _name_score(text, name) -> float:
+    left = " ".join(str(text).casefold().split())
+    right = " ".join(str(name).casefold().split())
+    short = right.split("(")[0].strip()
+    if not left:
+        return 0.0
+    if left == right or left == short:
+        return 1.0
+    ratio = max(
+        difflib.SequenceMatcher(None, left, right).ratio(),
+        difflib.SequenceMatcher(None, left, short).ratio(),
+    )
+    if short and (left in short or short in left):
+        ratio = max(ratio, 0.86)
+    return ratio
+
+
+def _apply_cap(entries, key) -> bool:
+    """Copy a ledger cap into qty. Return True when the cap cannot be sold."""
+    blocked = False
+    seen = False
+    for entry in entries:
+        if key not in entry.get("fields", {}):
+            continue
+        seen = True
+        amount = entry["fields"].get(key)
+        if not _can_accept(amount):
+            blocked = True
+            continue
+        entry["fields"]["qty"] = float(amount)
+        entry["fields"].pop(key, None)
+    return blocked or not seen
+
+
+def _hold(context, engine) -> dict:
+    status = context.get("phase") or "ask"
+    return {
+        "status": status,
+        "reply": context.get("question") or NOT_UNDERSTOOD,
+        "context": context,
+        "engine": engine,
+    }
+
+
+def _save_all(conn, entries, entry_id, engine) -> dict:
+    stored = copy.deepcopy(entries)
+    rows = []
+    replies = []
+    for index, entry in enumerate(stored):
+        outcome = _save_one(conn, entry, entry_id)
+        if outcome.get("status") != "saved":
+            return _interrupted(outcome, stored, index, engine)
+        rows.extend(outcome.get("rows") or [])
+        if outcome.get("reply"):
+            replies.append(outcome["reply"])
+    return {
+        "status": "saved",
+        "entries": rows,
+        "reply": " ".join(replies),
+        "engine": engine,
+    }
+
+
+def _interrupted(outcome, entries, index, engine) -> dict:
+    stored = copy.deepcopy(entries)
+    fields = outcome.get("fields")
+    if isinstance(fields, dict):
+        stored[index]["fields"] = fields
+    status = outcome.get("status") or "ask"
+    phase = status if status in ("ask", "not_enough_stock", "too_many_returns", "confirm", "check_price") else "ask"
+    field = None
+    previous = outcome.get("context") if isinstance(outcome.get("context"), dict) else {}
+    field = previous.get("field")
+    question = outcome.get("reply") or ""
+    context = _pending(phase, stored, field, question, engine)
+    context["fields"] = dict(stored[index]["fields"])
+    context["index"] = index
+    if status == "check_price":
+        for key in ("old", "new", "item", "field"):
+            if outcome.get(key) is not None:
+                context["fields"][key if key != "field" else "check_field"] = outcome.get(key)
+                if key != "field":
+                    context[key] = outcome.get(key)
+        if outcome.get("field"):
+            context["field"] = "cp" if outcome.get("field") == "cp" else "price"
+            context["fields"]["check_field"] = outcome.get("field")
+    return {
+        "status": status,
+        "reply": question,
+        "context": context,
+        "engine": engine,
+        "field": context.get("field"),
+        "old": outcome.get("old"),
+        "new": outcome.get("new"),
+        "item": outcome.get("item"),
+        "message": outcome.get("message") or question,
+    }
+
+
+def _save_one(conn, entry, entry_id) -> dict:
+    intent = entry.get("intent")
+    fields = dict(entry.get("fields") or {})
     if intent == "SALE":
-        return _run_move(conn, intent, fields, entry_id, save_sale, _sale_body, False)
+        return _run_move(conn, intent, fields, entry_id, save_sale, _sale_body)
     if intent == "RETURN":
-        return _run_move(conn, intent, fields, entry_id, save_return, _return_body, False)
+        return _run_move(conn, intent, fields, entry_id, save_return, _return_body)
     if intent == "UDHAAR_GAVE":
         return _run_gave(conn, fields, entry_id)
     if intent == "UDHAAR_GOT":
@@ -300,71 +1175,72 @@ def _run(conn, intent, fields, entry_id) -> dict:
         return _run_stock(conn, fields, entry_id)
     if intent == "PRICE_CHANGE":
         return _run_price(conn, fields, entry_id)
-    return _not_understood()
+    return {"status": "not_understood", "reply": NOT_UNDERSTOOD}
 
 
-def _run_move(conn, intent, fields, entry_id, save, body_for, allow_new) -> dict:
-    items = _names(conn, "items")
-    item, problem = _resolve_item(fields, items, allow_new, intent)
-    if problem:
-        return problem
+def _run_move(conn, intent, fields, entry_id, save, body_for) -> dict:
+    if not fields.get("item"):
+        return _plain_ask(intent, fields, "item", "Kaunsa saaman?")
     if fields.get("qty") is None:
-        return _ask(intent, fields, "qty", f"Kitne {_short(item)}?")
-    return _from_ledger(conn, intent, fields, entry_id, save(conn, body_for(fields, item)))
+        return _plain_ask(intent, fields, "qty", f"Kitne {_short(fields['item'])}?")
+    return _from_ledger(conn, intent, fields, entry_id, save(conn, body_for(fields)))
 
 
-def _sale_body(fields, item) -> dict:
-    body = {"item": item, "qty": fields["qty"], "mode": fields.get("mode") or "cash"}
+def _sale_body(fields) -> dict:
+    body = {"item": fields["item"], "qty": fields["qty"]}
+    if fields.get("mode") in ("cash", "upi"):
+        body["mode"] = fields["mode"]
     _put_price(body, fields)
+    _put_price_ok(body, fields)
     return body
 
 
-def _return_body(fields, item) -> dict:
-    body = {"item": item, "qty": fields["qty"]}
-    _put_price(body, fields)
+def _return_body(fields) -> dict:
+    body = {"item": fields["item"], "qty": fields["qty"]}
+    amount = _amount(fields)
+    if amount is not None:
+        body["amount"] = amount
     return body
 
 
 def _put_price(body, fields) -> None:
-    if fields.get("cp"):
+    if fields.get("cp") is not None:
         body["cp"] = fields["cp"]
-    price = fields.get("unit_price")
-    if price is None and fields.get("sp"):
+    price = fields.get("price")
+    if price is None and fields.get("sp") is not None:
         price = fields["sp"]
-    if price is None and fields.get("total") and fields.get("qty"):
+    if price is None and fields.get("total") is not None and fields.get("qty"):
         price = money(float(fields["total"]) / float(fields["qty"]))
     if price is not None:
         body["price"] = price
 
 
+def _put_price_ok(body, fields) -> None:
+    if fields.get("price_ok"):
+        body["price_ok"] = True
+
+
 def _run_gave(conn, fields, entry_id) -> dict:
     if not fields.get("customer"):
-        return _ask("UDHAAR_GAVE", fields, "customer", "Kiska udhaar?")
-    items = _names(conn, "items")
-    item, problem = _resolve_item(fields, items, False, "UDHAAR_GAVE")
-    if problem:
-        return problem
+        return _plain_ask("UDHAAR_GAVE", fields, "customer", "Kiska udhaar?")
+    if not fields.get("item"):
+        return _plain_ask("UDHAAR_GAVE", fields, "item", "Kaunsa saaman?")
     if fields.get("qty") is None:
-        return _ask("UDHAAR_GAVE", fields, "qty", f"Kitne {_short(item)}?")
-    body = {"customer": fields["customer"], "item": item, "qty": fields["qty"]}
+        return _plain_ask("UDHAAR_GAVE", fields, "qty", f"Kitne {_short(fields['item'])}?")
+    body = {"customer": fields["customer"], "item": fields["item"], "qty": fields["qty"]}
     _put_price(body, fields)
+    _put_price_ok(body, fields)
     return _from_ledger(conn, "UDHAAR_GAVE", fields, entry_id, save_udhaar_gave(conn, body))
 
 
 def _run_got(conn, fields, entry_id) -> dict:
+    amount = _amount(fields)
     if not fields.get("customer"):
-        return _ask("UDHAAR_GOT", fields, "customer", "Kiska udhaar?")
-    if fields.get("amount") is None:
-        return _ask("UDHAAR_GOT", fields, "amount", "Kitne rupaye?")
-    items = _names(conn, "items")
-    if fields.get("item_words") and not fields.get("item"):
-        item, problem = _resolve_item(fields, items, False, "UDHAAR_GOT")
-        if problem:
-            return problem
-    body = {"customer": fields["customer"], "amount": fields["amount"]}
-    against = fields.get("against_id")
-    if not against and fields.get("item"):
-        against = _pending_udhaar(conn, fields["customer"], fields["item"])
+        return _plain_ask("UDHAAR_GOT", fields, "customer", "Kiska udhaar?")
+    if amount is None:
+        return _plain_ask("UDHAAR_GOT", fields, "total", "Kitne rupaye?")
+    body = {"customer": fields["customer"], "amount": amount}
+    against = _pending_udhaar(conn, fields["customer"], fields.get("against_item") or fields.get("item"))
     if against:
         body["against_id"] = against
         fields["against_id"] = against
@@ -373,19 +1249,17 @@ def _run_got(conn, fields, entry_id) -> dict:
 
 def _run_purchase(conn, fields, entry_id) -> dict:
     if not fields.get("supplier"):
-        return _ask("PURCHASE", fields, "supplier", "Kis supplier se?")
-    items = _names(conn, "items")
-    item, problem = _resolve_item(fields, items, True, "PURCHASE")
-    if problem:
-        return problem
+        return _plain_ask("PURCHASE", fields, "supplier", "Kis supplier se?")
+    if not fields.get("item"):
+        return _plain_ask("PURCHASE", fields, "item", "Kaunsa saaman?")
     if fields.get("qty") is None:
-        return _ask("PURCHASE", fields, "qty", f"Kitne {_short(item)}?")
+        return _plain_ask("PURCHASE", fields, "qty", f"Kitne {_short(fields['item'])}?")
     paid_now = fields.get("paid_now")
-    estimated = _estimate_total(conn, fields, item)
-    if paid_now is not None and estimated is not None and float(paid_now) + 0.01 < float(estimated):
+    bill = _bill(conn, fields, fields["item"])
+    if paid_now is not None and bill is not None and float(paid_now) + 0.01 < float(bill):
         fields["paid"] = "baaki"
-        fields["total"] = estimated
-        outcome = _save_purchase_row(conn, fields, entry_id, item)
+        fields["total"] = bill
+        outcome = _save_purchase_row(conn, fields, entry_id)
         if outcome.get("status") != "saved":
             return outcome
         pay = save_supplier_payment(conn, {
@@ -396,11 +1270,10 @@ def _run_purchase(conn, fields, entry_id) -> dict:
         if pay.get("status") != "saved":
             return _from_ledger(conn, "SUPPLIER_PAYMENT", fields, entry_id, pay)
         _link_entry(conn, pay.get("table"), pay.get("id"), entry_id)
-        cost = _purchase_cost(conn, outcome["rows"][0]["id"])
-        rest = money(float(cost) - float(paid_now))
+        rest = money(float(bill) - float(paid_now))
         reply = (
-            f"{fields['supplier']} se {_say(fields['qty'])} {_short(item)}, "
-            f"{_say(cost)} rupaye. {_say(paid_now)} diye, {_say(rest)} baaki."
+            f"{fields['supplier']} se {_say(fields['qty'])} {_short(fields['item'])}, "
+            f"{_say(bill)} rupaye. {_say(paid_now)} diye, {_say(rest)} baaki."
         )
         outcome["rows"].append({
             "intent": "SUPPLIER_PAYMENT",
@@ -411,64 +1284,70 @@ def _run_purchase(conn, fields, entry_id) -> dict:
         outcome["reply"] = reply
         outcome["fields"] = fields
         return outcome
-    if not fields.get("paid"):
-        if paid_now is not None and estimated is not None and float(paid_now) + 0.01 >= float(estimated):
-            fields["paid"] = "paid"
-        else:
-            return _ask("PURCHASE", fields, "paid", "Paise de diye ya baaki?")
-    return _save_purchase_row(conn, fields, entry_id, item)
+    if paid_now is not None and bill is not None and float(paid_now) + 0.01 >= float(bill):
+        fields["paid"] = "paid"
+        fields["total"] = bill
+    return _save_purchase_row(conn, fields, entry_id)
 
 
-def _save_purchase_row(conn, fields, entry_id, item) -> dict:
+def _save_purchase_row(conn, fields, entry_id) -> dict:
     body = {
         "supplier": fields["supplier"],
-        "item": item,
+        "item": fields["item"],
         "qty": fields["qty"],
-        "paid": fields["paid"],
     }
-    if fields.get("cp"):
-        body["price"] = fields["cp"]
-    elif fields.get("unit_price"):
-        body["price"] = fields["unit_price"]
-    elif fields.get("total"):
+    if fields.get("paid") in ("paid", "baaki"):
+        body["paid"] = fields["paid"]
+    if fields.get("total") is not None:
         body["cost"] = fields["total"]
+    elif fields.get("cp") is not None:
+        body["cp"] = fields["cp"]
+    elif fields.get("price") is not None:
+        body["price"] = fields["price"]
+    _put_price_ok(body, fields)
     return _from_ledger(conn, "PURCHASE", fields, entry_id, save_purchase(conn, body))
 
 
 def _run_payment(conn, fields, entry_id) -> dict:
+    amount = _amount(fields)
     if not fields.get("supplier"):
-        return _ask("SUPPLIER_PAYMENT", fields, "supplier", "Kis supplier ko?")
-    if fields.get("amount") is None:
-        return _ask("SUPPLIER_PAYMENT", fields, "amount", "Kitne rupaye?")
-    body = {"supplier": fields["supplier"], "amount": fields["amount"]}
-    if fields.get("against_id"):
-        body["against_id"] = fields["against_id"]
+        return _plain_ask("SUPPLIER_PAYMENT", fields, "supplier", "Kis supplier ko?")
+    if amount is None:
+        return _plain_ask("SUPPLIER_PAYMENT", fields, "total", "Kitne rupaye?")
+    body = {"supplier": fields["supplier"], "amount": amount}
+    against = fields.get("against_id")
+    if not against and fields.get("against_item"):
+        against = _pending_purchase(conn, fields["supplier"], fields["against_item"])
+    if against:
+        body["against_id"] = against
     return _from_ledger(conn, "SUPPLIER_PAYMENT", fields, entry_id, save_supplier_payment(conn, body))
 
 
 def _run_expense(conn, fields, entry_id) -> dict:
+    amount = _amount(fields)
     if not fields.get("category"):
-        return _ask("EXPENSE", fields, "category", "Kis cheez ka kharcha?")
-    if fields.get("amount") is None:
-        return _ask("EXPENSE", fields, "amount", "Kitne rupaye?")
-    body = {"category": _title(fields["category"]), "amount": fields["amount"]}
-    fields["category"] = body["category"]
+        return _plain_ask("EXPENSE", fields, "category", "Kis cheez ka kharcha?")
+    if amount is None:
+        return _plain_ask("EXPENSE", fields, "total", "Kitne rupaye?")
+    category = _title(fields["category"])
+    fields["category"] = category
+    body = {"category": category, "amount": amount}
     return _from_ledger(conn, "EXPENSE", fields, entry_id, save_expense(conn, body))
 
 
 def _run_stock(conn, fields, entry_id) -> dict:
-    items = _names(conn, "items")
-    item, problem = _resolve_item(fields, items, True, "STOCK_ADD")
-    if problem:
-        return problem
-    if item in items:
-        return _ask(
+    if not fields.get("item"):
+        return _plain_ask("STOCK_ADD", fields, "item", "Kaunsa saaman?")
+    existing = _exact(fields["item"], _names(conn, "items"))
+    if existing:
+        fields["item"] = existing
+        return _plain_ask(
             "STOCK_ADD", fields, "confirm",
-            f"{item} pehle se hai. Kharid mein jodna hai?",
+            f"{existing} pehle se hai. Kharid mein jodna hai?",
         )
     if fields.get("qty") is None:
-        return _ask("STOCK_ADD", fields, "qty", f"Kitna {_short(item)}?")
-    body = {"name": item, "qty": fields["qty"]}
+        return _plain_ask("STOCK_ADD", fields, "qty", f"Kitna {_short(fields['item'])}?")
+    body = {"name": fields["item"], "qty": fields["qty"]}
     if fields.get("cp") is not None:
         body["cp"] = fields["cp"]
     if fields.get("sp") is not None:
@@ -477,13 +1356,15 @@ def _run_stock(conn, fields, entry_id) -> dict:
         body["low_alert"] = fields["low_alert"]
     if fields.get("supplier"):
         body["supplier"] = fields["supplier"]
+    _put_price_ok(body, fields)
     result = create_item(conn, body)
     if result.get("status") == "exists":
-        fields["item"] = item
-        return _ask("STOCK_ADD", fields, "confirm", f"{item} pehle se hai. Kharid mein jodna hai?")
+        return _plain_ask(
+            "STOCK_ADD", fields, "confirm",
+            f"{fields['item']} pehle se hai. Kharid mein jodna hai?",
+        )
     if result.get("status") != "saved":
         return _from_ledger(conn, "STOCK_ADD", fields, entry_id, result)
-    reply = _stock_reply(conn, result["id"], fields)
     return {
         "status": "saved",
         "rows": [{
@@ -492,44 +1373,43 @@ def _run_stock(conn, fields, entry_id) -> dict:
             "id": result["id"],
             "changes": [],
         }],
-        "reply": reply,
+        "reply": _stock_reply(conn, result["id"], fields),
         "fields": fields,
     }
 
 
 def _run_price(conn, fields, entry_id) -> dict:
-    items = _names(conn, "items")
-    item, problem = _resolve_item(fields, items, False, "PRICE_CHANGE")
-    if problem:
-        return problem
+    if not fields.get("item"):
+        return _plain_ask("PRICE_CHANGE", fields, "item", "Kaunsa saaman?")
+    item_name = _exact(fields["item"], _names(conn, "items")) or fields["item"]
+    fields["item"] = item_name
     cp = fields.get("cp")
-    sp = fields.get("sp") or fields.get("unit_price")
+    sp = fields.get("sp") if fields.get("sp") is not None else fields.get("price")
     if cp is None and sp is None:
-        return _ask("PRICE_CHANGE", fields, "price", f"{_short(item)} ka naya daam kitna?")
-    row = conn.execute("SELECT id FROM items WHERE name = ?", (item,)).fetchone()
+        return _plain_ask("PRICE_CHANGE", fields, "price", f"{_short(item_name)} ka naya daam kitna?")
+    row = conn.execute(
+        "SELECT id FROM items WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))",
+        (item_name,),
+    ).fetchone()
     if row is None:
-        return _missing_item("PRICE_CHANGE", fields, item)
+        return _plain_ask("PRICE_CHANGE", fields, "item", f"{item_name} list mein nahi hai.")
     body = {}
-    if sp is not None and cp is None:
-        body["sp"] = sp
-    elif cp is not None and sp is None:
+    if cp is not None:
         body["cp"] = cp
-    else:
-        if cp is not None:
-            body["cp"] = cp
-        if sp is not None:
-            body["sp"] = sp
+    if sp is not None:
+        body["sp"] = sp
+    _put_price_ok(body, fields)
     result = update_item(conn, row["id"], body)
     if result is None:
-        return _missing_item("PRICE_CHANGE", fields, item)
+        return _plain_ask("PRICE_CHANGE", fields, "item", f"{item_name} list mein nahi hai.")
     if result.get("status") != "saved":
         return _from_ledger(conn, "PRICE_CHANGE", fields, entry_id, result)
     if cp is not None and sp is None:
-        reply = f"{_short(item)} ka naya kharid daam {_say(cp)} rupaye."
+        reply = f"{_short(item_name)} ka naya kharid daam {_say(cp)} rupaye."
     elif sp is not None and cp is not None:
-        reply = f"{_short(item)} ka naya daam {_say(sp)} rupaye, kharid {_say(cp)}."
+        reply = f"{_short(item_name)} ka naya daam {_say(sp)} rupaye, kharid {_say(cp)}."
     else:
-        reply = f"{_short(item)} ka naya daam {_say(sp)} rupaye."
+        reply = f"{_short(item_name)} ka naya daam {_say(sp)} rupaye."
     return {
         "status": "saved",
         "rows": [{
@@ -563,37 +1443,50 @@ def _from_ledger(conn, intent, fields, entry_id, result) -> dict:
         fields = dict(fields)
         fields["item"] = result.get("item") or fields.get("item")
         fields["available"] = result.get("available")
-        fields.pop("item_words", None)
-        return {
-            "status": "not_enough_stock",
-            "reply": result.get("question") or "Itna stock nahi hai.",
-            "context": _context(intent, fields, "qty"),
-            "fields": fields,
-        }
+        return _plain_ask(intent, fields, "qty", result.get("question") or "Itna stock nahi hai.", status)
     if status == "too_many_returns":
         fields = dict(fields)
         fields["item"] = result.get("item") or fields.get("item")
         fields["allowed"] = result.get("allowed")
-        fields.pop("item_words", None)
-        return {
-            "status": "too_many_returns",
-            "reply": result.get("question") or "Itna wapas nahi ho sakta.",
-            "context": _context(intent, fields, "qty"),
-            "fields": fields,
-        }
+        return _plain_ask(intent, fields, "qty", result.get("question") or "Itna wapas nahi ho sakta.", status)
+    if status == "check_price":
+        fields = dict(fields)
+        fields["item"] = result.get("item") or fields.get("item")
+        fields["old"] = result.get("old")
+        fields["new"] = result.get("new")
+        fields["check_field"] = result.get("field")
+        fields.pop("price_ok", None)
+        ask_field = "cp" if result.get("field") == "cp" else "price"
+        reply = result.get("message") or result.get("question") or "Sahi hai?"
+        asked = _plain_ask(intent, fields, ask_field, reply, "check_price")
+        asked["old"] = result.get("old")
+        asked["new"] = result.get("new")
+        asked["item"] = result.get("item")
+        asked["field"] = result.get("field")
+        asked["message"] = reply
+        return asked
     if status == "exists":
         name = fields.get("item") or "Saaman"
-        return _ask("STOCK_ADD", fields, "confirm", f"{name} pehle se hai. Kharid mein jodna hai?")
+        return _plain_ask("STOCK_ADD", fields, "confirm", f"{name} pehle se hai. Kharid mein jodna hai?")
     if status in ("ask", "unknown", "blocked"):
         field = result.get("field") or "item"
         if field in ("sp", "cp"):
-            fields["price_slot"] = field
             field = "price"
         reply = result.get("question") or "Dobara boliye?"
         fields = dict(fields)
         fields["prompt"] = reply
-        return _ask(intent, fields, field, reply)
-    return _not_understood()
+        return _plain_ask(intent, fields, field, reply)
+    return {"status": "not_understood", "reply": NOT_UNDERSTOOD, "fields": fields}
+
+
+def _plain_ask(intent, fields, field, reply, status="ask") -> dict:
+    fields = dict(fields)
+    return {
+        "status": status,
+        "reply": reply,
+        "fields": fields,
+        "context": {"field": field, "intent": intent},
+    }
 
 
 def _reply(conn, intent, fields, result) -> str:
@@ -653,8 +1546,7 @@ def _stock_reply(conn, item_id, fields) -> str:
             "SELECT name FROM suppliers WHERE id = ?", (row["supplier_id"],),
         ).fetchone()
         supplier = None if found is None else found["name"]
-    qty = f"{_say(row['qty'])}" + (f" {fields.get('unit')}" if fields.get("unit") else "")
-    bits = [f"{_short(row['name'])} stock mein jod diya: {qty}"]
+    bits = [f"{_short(row['name'])} stock mein jod diya: {_say(row['qty'])}"]
     if row["cp"] is not None:
         bits.append(f"kharid {_say(row['cp'])}")
     if row["sp"] is not None:
@@ -666,849 +1558,89 @@ def _stock_reply(conn, item_id, fields) -> str:
     return bits[0] + ", " + ", ".join(bits[1:]) + "."
 
 
-def _resolve_item(fields, items, allow_new, intent):
-    if fields.get("options") and not fields.get("item"):
-        return None, _ask(intent, fields, "item", fields.get("prompt") or _which(fields["options"]))
-    if fields.get("item"):
-        if fields["item"] in items:
-            if intent == "STOCK_ADD":
-                return None, _ask(
-                    intent, fields, "confirm",
-                    f"{fields['item']} pehle se hai. Kharid mein jodna hai?",
-                )
-            return fields["item"], None
-        if allow_new:
-            return fields["item"], None
-        return None, _missing_item(intent, fields, fields["item"])
-    words = [word for word in (fields.get("item_words") or []) if word not in SKIP]
-    winners = _match_names(words, items)
-    if len(winners) > 1:
-        fields["options"] = winners
-        return None, _ask(intent, fields, "item", _which(winners))
-    if len(winners) == 1:
-        fields["item"] = winners[0]
-        if intent == "STOCK_ADD":
-            return None, _ask(
-                intent, fields, "confirm",
-                f"{winners[0]} pehle se hai. Kharid mein jodna hai?",
-            )
-        return winners[0], None
-    if words and allow_new:
-        fields["item"] = _title(" ".join(words))
-        return fields["item"], None
-    if words:
-        return None, _missing_item(intent, fields, _title(" ".join(words)))
-    return None, _ask(intent, fields, "item", "Kaunsa saaman?")
+def _sentence(entry) -> str:
+    intent = entry["intent"]
+    fields = entry["fields"]
+    item = fields.get("item") or ""
+    qty = _say(fields.get("qty")) if fields.get("qty") is not None else ""
+    customer = fields.get("customer") or ""
+    supplier = fields.get("supplier") or ""
+    amount = _amount(fields)
+    if intent == "SALE":
+        return f"{qty} {item} bechna, {fields.get('mode') or 'cash'}".strip()
+    if intent == "RETURN":
+        return f"{qty} {item} wapas".strip()
+    if intent == "UDHAAR_GAVE":
+        return f"{customer} ko {qty} {item} udhaar".strip()
+    if intent == "UDHAAR_GOT":
+        return f"{customer} se {_say(amount)} rupaye mile".strip()
+    if intent == "PURCHASE":
+        text = f"{supplier} se {qty} {item} kharid".strip()
+        if fields.get("paid_now") is not None:
+            text += f", {_say(fields['paid_now'])} diye"
+        elif fields.get("paid"):
+            text += f", {fields['paid']}"
+        return text
+    if intent == "SUPPLIER_PAYMENT":
+        return f"{supplier} ko {_say(amount)} rupaye".strip()
+    if intent == "EXPENSE":
+        return f"{fields.get('category') or 'kharcha'} {_say(amount)} rupaye".strip()
+    if intent == "STOCK_ADD":
+        return f"{item} stock mein {qty}".strip()
+    if intent == "PRICE_CHANGE":
+        price = fields.get("sp")
+        if price is None:
+            price = fields.get("price")
+        if price is None:
+            price = fields.get("cp")
+        return f"{item} ka naya daam {_say(price)}".strip()
+    return intent
 
 
-def _missing_item(intent, fields, spoken):
-    fields = dict(fields)
-    fields["item_words"] = str(spoken).split()
-    fields.pop("item", None)
-    return _ask(
-        intent, fields, "item",
-        f"{spoken} stock mein nahi hai. Pehle Kharid ya Stock mein jodiye.",
-    )
-
-
-def _entities(tokens, intent, customers, suppliers, items, tab) -> dict:
-    fields = {}
-    party_at = []
-    after = _words_after(tokens, "supplier") or _words_after(tokens, "company")
-    if after:
-        _set_named(fields, "supplier", after, suppliers, True)
-        party_at = _indexes_after(tokens, "supplier" if "supplier" in tokens else "company", len(after))
-    if "se" in tokens and "supplier" not in fields:
-        words = _words_before(tokens, "se")
-        _set_named(fields, "supplier", words, suppliers, True)
-        party_at = _indexes_before(tokens, "se")
-    elif "ne" in tokens and "customer" not in fields:
-        words = _words_before(tokens, "ne")
-        _set_named(fields, "customer", words, customers, True)
-        party_at = _indexes_before(tokens, "ne")
-    elif "ko" in tokens and "customer" not in fields and "supplier" not in fields:
-        words = _words_before(tokens, "ko")
-        sup = _match_names(words, suppliers)
-        cust = _match_names(words, customers)
-        if len(sup) == 1 and len(cust) == 0:
-            fields["supplier"] = sup[0]
-        elif len(cust) == 1 and not (intent == "SUPPLIER_PAYMENT" and len(sup) == 1):
-            fields["customer"] = cust[0]
-        elif len(sup) == 1 and (intent == "SUPPLIER_PAYMENT" or tab in {"purchases", "stock"}):
-            fields["supplier"] = sup[0]
-        elif len(cust) > 1:
-            fields["options"] = cust
-            fields["need"] = "customer"
-        elif len(sup) > 1:
-            fields["options"] = sup
-            fields["need"] = "supplier"
-        elif words:
-            fields["customer"] = _title(" ".join(words))
-        party_at = _indexes_before(tokens, "ko")
-    if "supplier" not in fields and "customer" not in fields and not party_at:
-        kind, name, indexes = _find_party(tokens, customers, suppliers, tab)
-        if name:
-            fields["customer" if kind == "customer" else "supplier"] = name
-            party_at = indexes
-    if fields.get("need") == "customer" and "customer" not in fields:
-        fields["ask_party"] = "customer"
-    elif fields.get("need") == "supplier" and "supplier" not in fields:
-        fields["ask_party"] = "supplier"
-    fields["item_words"] = _item_words(tokens, party_at)
-    fields.pop("need", None)
-    return fields
-
-
-def _apply_roles(tokens, roles, fields) -> None:
-    for index, role in roles.items():
-        if role in {"skip", None} or role in fields:
-            continue
-        fields[role] = tokens[index][1]
-
-
-def _apply_leftovers(tokens, roles, fields, intent) -> None:
-    if intent is None:
-        return
-    leftover = _leftover_numbers(tokens, roles)
-    if intent in MONEY_INTENTS and fields.get("amount") is None:
-        if fields.get("total") is not None:
-            fields["amount"] = fields["total"]
-            return
-        if leftover:
-            fields["amount"] = leftover[0]
-            return
-    if intent in QTY_INTENTS and fields.get("qty") is None and leftover:
-        fields["qty"] = leftover[0]
-        if len(leftover) > 1 and fields.get("total") is None and fields.get("unit_price") is None:
-            fields["total"] = leftover[1]
-
-
-def _retag_paid(tokens, roles, fields) -> None:
-    for index, token in enumerate(tokens):
-        if not _is_num(token):
-            continue
-        window = _window(tokens, index)
-        if any(word in {"diye", "diya"} for word in window):
-            roles[index] = "paid_now"
-            fields.pop("qty", None)
-            fields.pop("total", None)
-            fields.pop("amount", None)
-    _apply_roles(tokens, roles, fields)
-
-
-def _keyword(tokens, suppliers):
-    words = [token for token in tokens if isinstance(token, str)]
-    if (
-        any(word in {"daam", "rate"} for word in words)
-        and any(word in {"kardo", "karo"} for word in words)
-        and not any(word in SALE_VERBS for word in words)
-    ):
-        return "PRICE_CHANGE"
-    if (
-        "ab" in words and "ka" in words
-        and not any(word in SALE_VERBS or word in PURCHASE_VERBS or word in ARRIVED for word in words)
-    ):
-        return "PRICE_CHANGE"
-    if "stock" in words and "mein" in words:
-        return "STOCK_ADD"
-    if "naya" in words and "saaman" in words:
-        return "STOCK_ADD"
-    if any(word in {"jodo", "jodiye", "add", "daalo"} for word in words) and not any(
-        word in SALE_VERBS or word in PURCHASE_VERBS for word in words
-    ):
-        return "STOCK_ADD"
-    if any(word in PURCHASE_VERBS for word in words) or (
-        "se" in words and any(word in ARRIVED for word in words)
-    ):
-        return "PURCHASE"
-    if "ne" in words and any(word in GOT_VERBS for word in words):
-        return "UDHAAR_GOT"
-    if "udhaar" in words or "udhar" in words:
-        return "UDHAAR_GAVE"
-    if "ko" in words and any(word in {"diye", "diya", "payment"} for word in words):
-        if len(_match_names(_words_before(tokens, "ko"), suppliers)) == 1:
-            return "SUPPLIER_PAYMENT"
-    if any(word in {"wapas", "vapas", "return"} for word in words):
-        return "RETURN"
-    if any(word in EXPENSE_STRONG for word in words):
-        return "EXPENSE"
-    other = PURCHASE_VERBS | ARRIVED | SALE_VERBS | {"udhaar", "udhar", "wapas", "vapas", "return"}
-    if any(word in EXPENSE_WEAK for word in words) and not any(word in other for word in words):
-        return "EXPENSE"
-    if any(word in SALE_VERBS for word in words):
-        return "SALE"
-    return None
-
-
-def _tab_intent(tab, fields, tokens, items):
-    words = fields.get("item_words") or []
-    has_item = len(_match_names(words, items)) >= 1 or bool(words)
-    has_amount = (
-        fields.get("total") is not None
-        or fields.get("amount") is not None
-        or bool(_numbers(tokens))
-    )
-    if tab == "sales":
-        return "SALE"
-    if tab == "returns":
-        return "RETURN"
-    if tab == "expenses":
-        return "EXPENSE"
-    if tab == "stock":
-        return "STOCK_ADD"
-    if tab == "udhaar":
-        if (fields.get("customer") or not has_item) and not has_item and has_amount:
-            return "UDHAAR_GOT"
-        return "UDHAAR_GAVE"
-    if tab == "purchases":
-        if fields.get("supplier") and not has_item and has_amount:
-            return "SUPPLIER_PAYMENT"
-        return "PURCHASE"
-    return None
-
-
-def _tag_numbers(tokens, intent, items) -> dict:
-    roles = {}
-    index = 0
-    while index < len(tokens):
-        window = tokens[index:index + 3]
-        if (
-            len(window) >= 3 and _is_num(window[0]) and window[1] == "ka"
-            and (( _is_num(window[2]) and window[2][1] == 1) or window[2] == "ek")
-        ):
-            roles[index] = "unit_price"
-            if _is_num(window[2]):
-                roles[index + 2] = "skip"
-            index += 3
-            continue
-        if (
-            len(window) >= 3 and _is_num(window[0]) and window[0][1] == 1
-            and window[1] == "ka" and _is_num(window[2])
-        ):
-            roles[index] = "skip"
-            roles[index + 2] = "unit_price"
-            index += 3
-            continue
-        if len(window) >= 2 and _is_num(window[0]) and window[1] in {"wala", "wale", "per"}:
-            roles[index] = "unit_price"
-            index += 2
-            continue
-        index += 1
-    for index, token in enumerate(tokens):
-        if not _is_num(token) or index in roles:
-            continue
-        near = _at_distance(tokens, index, 1)
-        far = _at_distance(tokens, index, 2)
-        both = near + far
-        role = _role_for(near, intent, items)
-        if role is None and "ab" in both and "ka" in both:
-            role = "sp"
-        elif role is None:
-            role = _role_for(far, intent, items)
-        if role is None and "hisaab" in both:
-            role = "cp" if intent == "PURCHASE" else "unit_price"
-        if role:
-            roles[index] = role
-    return roles
-
-
-def _role_for(words, intent, items):
-    if not words:
-        return None
-    if any(word in {"alert", "minimum"} for word in words) or (
-        "kam" in words and ("hone" in words or "pe" in words)
-    ):
-        return "low_alert"
-    if intent == "PURCHASE" and any(word in {"diye", "diya"} for word in words):
-        return "paid_now"
-    if any(word in CP_WORDS for word in words):
-        return "cp"
-    if any(word in SP_WORDS for word in words):
-        return "sp"
-    if any(word in MONEY_WORDS for word in words):
-        return "total"
-    if any(word in UNIT_WORDS for word in words):
-        return "qty"
-    if _match_names(words, items):
-        return "qty"
-    return None
-
-
-def _carry(clauses) -> None:
-    customer = supplier = paid = None
-    for clause in clauses:
-        fields = clause["fields"]
-        intent = clause.get("intent")
-        if fields.get("customer"):
-            customer = fields["customer"]
-        elif customer and intent in {"UDHAAR_GAVE", "UDHAAR_GOT"}:
-            fields["customer"] = customer
-        if fields.get("supplier"):
-            supplier = fields["supplier"]
-        elif supplier and intent in {"PURCHASE", "SUPPLIER_PAYMENT", "STOCK_ADD"}:
-            fields["supplier"] = supplier
-        if fields.get("paid"):
-            paid = fields["paid"]
-        elif paid and intent == "PURCHASE" and not fields.get("paid_now"):
-            fields["paid"] = paid
-
-
-def _qualifies(text, items, suppliers) -> bool:
-    tokens = _prepare(text)
-    if _keyword(tokens, suppliers):
-        return True
-    if not _numbers(tokens):
-        return False
-    words = [token for token in tokens if isinstance(token, str) and token not in SKIP]
-    return bool(words)
-
-
-def _split_parts(text) -> list:
-    parts = [text]
-    for sep in (" uske baad ", " phir ", " aur "):
-        nxt = []
-        for part in parts:
-            nxt.extend(bit.strip() for bit in part.split(sep) if bit.strip())
-        parts = nxt
-    return parts
-
-
-def _merge_answer(tokens, field, fields, conn):
-    fields = dict(fields)
-    numbers = _numbers(tokens)
-    words = [token for token in tokens if isinstance(token, str)]
-    field = "price" if field in {"sp", "cp"} else (field or "")
-    if field in {"qty", "amount", "price", "low_alert", "paid_now"}:
-        if not numbers:
-            return None
-        if field == "qty":
-            fields["qty"] = numbers[0]
-        elif field == "amount":
-            fields["amount"] = numbers[0]
-        elif field == "low_alert":
-            fields["low_alert"] = numbers[0]
-        elif field == "paid_now":
-            fields["paid_now"] = numbers[0]
-        elif fields.get("price_slot") == "cp":
-            fields["cp"] = numbers[0]
-        else:
-            fields["unit_price"] = numbers[0]
-            if fields.get("price_slot") == "sp":
-                fields["sp"] = numbers[0]
-        return fields
+def _fallback_question(field, entry) -> str:
+    item = entry["fields"].get("item") or "saaman"
+    if field == "qty":
+        return f"Kitne {item}?"
+    if field == "item":
+        return "Kaunsa saaman?"
+    if field == "customer":
+        return "Kiska naam?"
+    if field == "supplier":
+        return "Kis supplier se?"
+    if field in ("total", "amount", "paid_now"):
+        return "Kitne rupaye?"
     if field == "paid":
-        paid = _detect_paid(tokens)
-        if paid is None and any(word in {"baaki", "baqi"} for word in words):
-            paid = "baaki"
-        if paid is None and any(word in {"paid", "cash", "de", "diye", "diya"} for word in words):
-            paid = "baaki" if "baaki" in words or "baqi" in words else "paid"
-        if paid is None:
-            return None
-        fields["paid"] = paid
-        return fields
-    if field == "mode":
-        fields["mode"] = _detect_mode(tokens)
-        return fields
+        return "Paise de diye ya baaki?"
+    if field == "price":
+        return f"{item} ka daam kitna?"
     if field == "category":
-        spoken = " ".join(word for word in words if word not in SKIP) or " ".join(words)
-        if not spoken:
-            return None
-        fields["category"] = spoken
-        return fields
-    if field == "confirm":
-        return None
-    if field in {"item", "customer", "supplier"}:
-        options = fields.get("options") or []
-        pool = options
-        if not pool:
-            table = {"item": "items", "customer": "customers", "supplier": "suppliers"}[field]
-            pool = _names(conn, table)
-        content = [word for word in words if word not in SKIP and word not in MARKERS]
-        phrase = " ".join(content or words).lower()
-        if options and phrase:
-            exact = []
-            for name in options:
-                base = name.lower().split("(")[0].strip()
-                first = name.lower().split()[0]
-                if phrase in {name.lower(), base, first}:
-                    exact.append(name)
-            if len(exact) == 1:
-                fields[field] = exact[0]
-                fields.pop("options", None)
-                if field == "item":
-                    fields["item_words"] = []
-                return fields
-        winners = _match_names(content or words, pool)
-        if len(winners) == 1:
-            fields[field] = winners[0]
-            fields.pop("options", None)
-            if field == "item":
-                fields["item_words"] = []
-            return fields
-        if len(winners) > 1:
-            fields["options"] = winners
-            return None
-        spoken = " ".join(content or words).strip()
-        if not spoken:
-            return None
-        if field == "item":
-            fields.pop("item", None)
-            fields["item_words"] = spoken.split()
-            fields.pop("options", None)
-            return fields
-        fields[field] = _title(spoken)
-        fields.pop("options", None)
-        return fields
-    if numbers:
-        fields["qty"] = numbers[0]
-        return fields
-    return None
+        return "Kis cheez ka kharcha?"
+    return "Dobara boliye?"
 
 
-def _openai_clauses(conn, text, tab):
-    key = os.environ.get("OPENAI_API_KEY", "").strip()
-    if not key:
-        return None
-    model = os.environ.get("OPENAI_MODEL", "").strip() or "gpt-5.4-mini"
-    payload = json.dumps({
-        "model": model,
-        "response_format": {"type": "json_object"},
-        "messages": [
-            {"role": "system", "content": _openai_instructions()},
-            {"role": "user", "content": _openai_user(conn, text, tab)},
-        ],
-    }).encode("utf-8")
-    request = Request(
-        "https://api.openai.com/v1/chat/completions",
-        data=payload,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": "Bearer " + key,
-        },
-    )
-    try:
-        with urlopen(request, timeout=8) as response:
-            raw = json.loads(response.read().decode("utf-8"))
-        part = raw["choices"][0]["message"]["content"]
-        parsed = json.loads(_strip_fence(part))
-    except (HTTPError, URLError, TimeoutError, OSError, KeyError, IndexError, TypeError, ValueError, json.JSONDecodeError):
-        return None
-    return _validate_openai(conn, parsed)
-
-
-def _strip_fence(text) -> str:
-    cleaned = text.strip()
-    if cleaned.startswith("```"):
-        cleaned = cleaned.split("\n", 1)[-1]
-        if cleaned.endswith("```"):
-            cleaned = cleaned[: cleaned.rfind("```")]
-    return cleaned.strip()
-
-
-def _openai_instructions() -> str:
-    return (
-        "Turn this kirana sentence into bookkeeping JSON. "
-        "Return {\"entries\":[{\"intent\":\"STOCK_ADD|PRICE_CHANGE|PURCHASE|UDHAAR_GOT|"
-        "UDHAAR_GAVE|SUPPLIER_PAYMENT|RETURN|EXPENSE|SALE\","
-        "\"fields\":{\"item\":\"\",\"qty\":0,\"price\":0,\"cp\":0,\"sp\":0,\"total\":0,"
-        "\"customer\":\"\",\"supplier\":\"\",\"paid\":\"paid|baaki\",\"paid_now\":0,"
-        "\"mode\":\"cash|upi\",\"category\":\"\",\"low_alert\":0,\"against_item\":\"\"}}]}. "
-        "Use an existing name exactly when it matches. Omit empty fields. Numbers must be greater than 0."
-    )
-
-
-def _openai_user(conn, text, tab) -> str:
-    items = []
-    for row in conn.execute("SELECT name, cp, sp FROM items ORDER BY id"):
-        items.append(f"{row['name']} (cp {row['cp'] if row['cp'] is not None else '-'}, sp {row['sp'] if row['sp'] is not None else '-'})")
-    customers = ", ".join(_names(conn, "customers")) or "-"
-    suppliers = ", ".join(_names(conn, "suppliers")) or "-"
-    return (
-        f"Sentence: {text}\n"
-        f"Tab: {tab or '-'}\n"
-        f"Items: {'; '.join(items) or '-'}\n"
-        f"Customers: {customers}\n"
-        f"Suppliers: {suppliers}"
-    )
-
-
-def _validate_openai(conn, parsed):
-    if not isinstance(parsed, dict) or not isinstance(parsed.get("entries"), list) or not parsed["entries"]:
-        return None
-    clauses = []
-    items = _names(conn, "items")
-    customers = _names(conn, "customers")
-    suppliers = _names(conn, "suppliers")
-    for entry in parsed["entries"]:
-        if not isinstance(entry, dict):
-            return None
-        intent = _intent_name(entry.get("intent"))
-        if intent not in INTENTS:
-            return None
-        raw = entry.get("fields") or {}
-        if not isinstance(raw, dict):
-            return None
-        fields = {}
-        for key in ("qty", "price", "cp", "sp", "total", "paid_now", "low_alert"):
-            if raw.get(key) in (None, "", 0):
-                continue
-            try:
-                number = float(raw[key])
-            except (TypeError, ValueError):
-                return None
-            if number <= 0:
-                return None
-            if key == "price":
-                fields["unit_price"] = number
-            else:
-                fields[key] = number
-        _openai_name(fields, "item", raw.get("item"), items)
-        _openai_name(fields, "customer", raw.get("customer"), customers)
-        _openai_name(fields, "supplier", raw.get("supplier"), suppliers)
-        against = raw.get("against_item")
-        if against and "item" not in fields and "item_words" not in fields:
-            _openai_name(fields, "item", against, items)
-        paid = raw.get("paid")
-        if isinstance(paid, str) and paid.strip().lower() in {"paid", "baaki"}:
-            fields["paid"] = paid.strip().lower()
-        mode = raw.get("mode")
-        if isinstance(mode, str) and mode.strip().lower() in {"cash", "upi"}:
-            fields["mode"] = mode.strip().lower()
-        category = raw.get("category")
-        if isinstance(category, str) and category.strip():
-            fields["category"] = category.strip()
-        clauses.append({"intent": intent, "fields": fields})
-    return clauses
-
-
-def _openai_name(fields, key, spoken, catalog) -> None:
-    if not isinstance(spoken, str) or not spoken.strip():
-        return
-    cleaned = spoken.strip()
-    for name in catalog:
-        if name.lower() == cleaned.lower():
-            fields[key] = name
-            return
-    winners = _match_names(cleaned.split(), catalog)
-    if len(winners) == 1:
-        fields[key] = winners[0]
-        return
-    if len(winners) > 1:
-        fields["options"] = winners
-        if key == "item":
-            fields["item_words"] = cleaned.split()
-        else:
-            fields["ask_party"] = key
-        return
-    if key == "item":
-        fields["item_words"] = cleaned.split()
-    else:
-        fields[key] = _title(cleaned)
-
-
-def _ask(intent, fields, field, reply, clauses=None, index=0) -> dict:
-    fields = dict(fields)
-    fields["prompt"] = reply
-    fields.pop("ask_party", None)
-    intent = _intent_name(intent) or intent
-    context = _context(intent, fields, field)
-    if clauses is not None:
-        snapshot = [_public_clause(clause) for clause in clauses]
-        if snapshot:
-            snapshot[index] = {"intent": intent, "fields": context["fields"]}
-            context["clauses"] = snapshot
-            context["index"] = index
-    return {"status": "ask", "reply": reply, "field": field, "context": context}
-
-
-def _attach(outcome, clauses, index) -> dict:
-    if outcome.get("status") == "not_understood":
-        return outcome
-    context = outcome.get("context")
-    if context is None:
-        context = _context(clauses[index].get("intent"), outcome.get("fields") or {}, outcome.get("field"))
-        outcome["context"] = context
-    snapshot = [_public_clause(clause) for clause in clauses]
-    if snapshot:
-        snapshot[index] = {
-            "intent": context.get("intent") or clauses[index].get("intent"),
-            "fields": context.get("fields") or {},
-        }
-        context["clauses"] = snapshot
-        context["index"] = index
-    outcome.pop("fields", None)
-    outcome.pop("rows", None)
-    if outcome.get("status") == "ask":
-        return {
-            "status": "ask",
-            "reply": outcome.get("reply"),
-            "field": outcome.get("field"),
-            "context": context,
-        }
-    if outcome.get("status") in ("not_enough_stock", "too_many_returns"):
-        return {
-            "status": outcome.get("status"),
-            "reply": outcome.get("reply"),
-            "context": context,
-        }
-    return outcome
-
-
-def _context(intent, fields, field=None) -> dict:
-    ctx = {"intent": _intent_name(intent), "fields": _public_fields(fields)}
-    if field:
-        ctx["field"] = field
-    return ctx
-
-
-def _public_clause(clause) -> dict:
-    return {
-        "intent": _intent_name(clause.get("intent")),
-        "fields": _public_fields(clause.get("fields") or {}),
-    }
-
-
-def _public_fields(fields) -> dict:
-    public = {}
-    for key in FIELD_KEYS:
-        if key in fields and fields[key] is not None:
-            public[key] = fields[key]
-    if fields.get("item_words"):
-        public["item_words"] = list(fields["item_words"])
-    return public
-
-
-def _clean_fields(fields) -> dict:
-    if not isinstance(fields, dict):
-        return {}
-    cleaned = {}
-    for key, value in fields.items():
-        if key in {"item_words", "options"} and isinstance(value, list):
-            cleaned[key] = [str(part) for part in value]
-        elif key in FIELD_KEYS or key == "item_words":
-            cleaned[key] = value
-    return cleaned
-
-
-def _clauses_from(context) -> list:
-    raw = context.get("clauses")
-    if isinstance(raw, list) and raw:
-        clauses = []
-        for clause in raw:
-            if not isinstance(clause, dict):
-                continue
-            clauses.append({
-                "intent": _intent_name(clause.get("intent")),
-                "fields": _clean_fields(clause.get("fields")),
-            })
-        if clauses:
-            return clauses
-    return [{
-        "intent": _intent_name(context.get("intent")),
-        "fields": _clean_fields(context.get("fields")),
-    }]
-
-
-def _intent_name(intent):
-    if not isinstance(intent, str):
-        return None
-    return INTENT_ALIAS.get(intent, intent)
-
-
-def _set_named(fields, key, words, names, allow_new) -> None:
-    winners = _match_names(words, names)
-    if len(winners) == 1:
-        fields[key] = winners[0]
-    elif len(winners) > 1:
-        fields["options"] = winners
-        fields["need"] = key
-    elif words and allow_new:
-        fields[key] = _title(" ".join(words))
-
-
-def _find_party(tokens, customers, suppliers, tab):
-    prefer = "supplier" if tab in {"purchases", "stock"} else "customer" if tab == "udhaar" else ""
-    content = [
-        (index, token) for index, token in enumerate(tokens)
-        if isinstance(token, str) and token not in SKIP and token not in MARKERS
-    ]
-    best = None
-    length = len(content)
-    while length > 0:
-        found = False
-        for start in range(0, len(content) - length + 1):
-            idxs = [content[start + offset][0] for offset in range(length)]
-            if idxs[-1] - idxs[0] != length - 1 and not _stops_only_between(tokens, idxs):
-                continue
-            words = [content[start + offset][1] for offset in range(length)]
-            choice = _pick_party(words, customers, suppliers, prefer)
-            if choice and (best is None or length > best[0]):
-                best = (length, choice[0], choice[1], idxs)
-                found = True
-        if found:
-            break
-        length -= 1
-    if best is None:
-        return "", None, []
-    return best[1], best[2], best[3]
-
-
-def _pick_party(words, customers, suppliers, prefer):
-    cust = _cover_names(words, customers)
-    sup = _cover_names(words, suppliers)
-    if prefer == "supplier" and len(sup) == 1:
-        return "supplier", sup[0]
-    if prefer == "customer" and len(cust) == 1:
-        return "customer", cust[0]
-    if len(sup) == 1 and len(cust) == 0:
-        return "supplier", sup[0]
-    if len(cust) == 1 and len(sup) == 0:
-        return "customer", cust[0]
-    if len(sup) == 1 and len(cust) == 1:
-        return ("supplier", sup[0]) if prefer == "supplier" else ("customer", cust[0])
-    return None
-
-
-def _item_words(tokens, skip_at) -> list:
-    skip = set(skip_at or [])
-    words = []
-    for index, token in enumerate(tokens):
-        if index in skip or not isinstance(token, str):
-            continue
-        if token in SKIP or token in MARKERS:
-            continue
-        words.append(token)
-    return words
-
-
-def _words_before(tokens, marker) -> list:
-    words = []
-    for token in tokens:
-        if token == marker:
-            break
-        if isinstance(token, str) and token not in SKIP and token not in MARKERS:
-            words.append(token)
-    return words
-
-
-def _words_after(tokens, marker) -> list:
-    found = False
-    words = []
-    for token in tokens:
-        if not found:
-            if token == marker:
-                found = True
-            continue
-        if _is_num(token) or token in MARKERS:
-            break
-        if token in SKIP:
-            if words:
-                break
-            continue
-        words.append(token)
-        if len(words) >= 3:
-            break
-    return words
-
-
-def _indexes_before(tokens, marker) -> list:
-    indexes = []
-    for index, token in enumerate(tokens):
-        if token == marker:
-            break
-        indexes.append(index)
-    return indexes
-
-
-def _indexes_after(tokens, marker, count) -> list:
-    indexes = []
-    found = False
-    for index, token in enumerate(tokens):
-        if not found:
-            if token == marker:
-                found = True
-                indexes.append(index)
-            continue
-        if isinstance(token, str) and token not in SKIP and token not in MARKERS:
-            indexes.append(index)
-            if len(indexes) > count:
-                break
-    return indexes
-
-
-def _stops_only_between(tokens, indexes) -> bool:
-    if not indexes:
-        return False
-    for index in range(indexes[0], indexes[-1] + 1):
-        if index in indexes:
-            continue
-        token = tokens[index]
-        if isinstance(token, tuple) or token not in SKIP:
-            return False
-    return True
-
-
-def _estimate_total(conn, fields, item):
+def _bill(conn, fields, item_name):
     if fields.get("total") is not None:
         return float(fields["total"])
-    unit = fields.get("cp") or fields.get("unit_price")
-    if unit is not None and fields.get("qty") is not None:
-        return float(money(float(unit) * float(fields["qty"])))
-    row = conn.execute(
-        "SELECT cp FROM items WHERE LOWER(TRIM(name)) = LOWER(?)", (item,),
-    ).fetchone()
-    if row is not None and row["cp"] and fields.get("qty") is not None:
-        return float(money(float(row["cp"]) * float(fields["qty"])))
-    return None
-
-
-def _purchase_cost(conn, row_id):
-    row = conn.execute("SELECT cost FROM purchases WHERE id = ?", (row_id,)).fetchone()
-    return row["cost"] if row else 0
-
-
-def _detect_paid(tokens):
-    words = [token for token in tokens if isinstance(token, str)]
-    if "baaki" in words or "baqi" in words:
-        return "baaki"
-    if ("udhaar" in words or "udhar" in words) and "pe" in words:
-        return "baaki"
-    if "baad" in words and ("mein" in words or "me" in words):
-        return "baaki"
-    for index, word in enumerate(words[:-1]):
-        if word == "de" and words[index + 1] in {"diye", "diya"}:
-            return "paid"
-    if "paid" in words or "cash" in words:
-        return "paid"
-    return None
-
-
-def _detect_mode(tokens) -> str:
-    words = [token for token in tokens if isinstance(token, str)]
-    if any(word in UPI_WORDS for word in words):
-        return "upi"
-    return "cash"
-
-
-def _category(tokens):
-    words = [token for token in tokens if isinstance(token, str)]
-    for index, word in enumerate(words):
-        if word in {"ka", "ki", "ke"} and index:
-            previous = words[index - 1]
-            if previous not in SKIP and previous not in MARKERS and _as_float(previous) is None:
-                return previous
-    for word in words:
-        if word in EXPENSE_WEAK:
-            return word
-    for word in words:
-        if word in EXPENSE_STRONG:
-            return word
-    return None
+    qty = fields.get("qty")
+    unit = fields.get("cp") if fields.get("cp") is not None else fields.get("price")
+    if unit is None and item_name:
+        row = conn.execute(
+            "SELECT cp FROM items WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))",
+            (item_name,),
+        ).fetchone()
+        if row is not None and row["cp"] is not None and float(row["cp"]) > 0:
+            unit = float(row["cp"])
+    if qty is None or unit is None:
+        return None
+    return float(money(float(qty) * float(unit)))
 
 
 def _pending_udhaar(conn, customer_name, item_name):
+    if not customer_name or not item_name:
+        return None
     row = conn.execute(
-        "SELECT id FROM customers WHERE LOWER(TRIM(name)) = LOWER(?)", (customer_name,),
+        "SELECT id FROM customers WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))",
+        (customer_name,),
     ).fetchone()
     if row is None:
         return None
@@ -1525,9 +1657,32 @@ def _pending_udhaar(conn, customer_name, item_name):
     return pending[0]["id"]
 
 
+def _pending_purchase(conn, supplier_name, item_name):
+    if not supplier_name or not item_name:
+        return None
+    row = conn.execute(
+        "SELECT id FROM suppliers WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))",
+        (supplier_name,),
+    ).fetchone()
+    if row is None:
+        return None
+    detail = supplier_detail(conn, row["id"])
+    if not detail:
+        return None
+    pending = [
+        item for item in detail["purchases"]
+        if item.get("item_name") == item_name and float(item.get("baaki") or 0) > 0
+    ]
+    if not pending:
+        return None
+    pending.sort(key=lambda item: (item.get("created_at") or "", item["id"]))
+    return pending[0]["id"]
+
+
 def _customer_balance(conn, name) -> float:
     row = conn.execute(
-        "SELECT id FROM customers WHERE LOWER(TRIM(name)) = LOWER(?)", (name,),
+        "SELECT id FROM customers WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))",
+        (name or "",),
     ).fetchone()
     if row is None:
         return 0
@@ -1538,7 +1693,8 @@ def _customer_balance(conn, name) -> float:
 
 def _supplier_dues(conn, name) -> float:
     row = conn.execute(
-        "SELECT id FROM suppliers WHERE LOWER(TRIM(name)) = LOWER(?)", (name,),
+        "SELECT id FROM suppliers WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))",
+        (name or "",),
     ).fetchone()
     if row is None:
         return 0
@@ -1570,257 +1726,94 @@ def _link_entry(conn, table, row_id, entry_id) -> None:
     conn.execute(f"UPDATE {table} SET entry_id = ? WHERE id = ?", (entry_id, row_id))
 
 
-def _which(names) -> str:
-    if len(names) == 2:
-        return f"Kaunsa? {names[0]} ya {names[1]}?"
-    return f"Kaunsa? {', '.join(names[:-1])} ya {names[-1]}?"
+def _amount(fields):
+    for key in ("amount", "total", "paid_now"):
+        if fields.get(key) is not None:
+            return fields[key]
+    return None
 
 
-def _not_understood() -> dict:
-    return {"status": "not_understood", "reply": NOT_UNDERSTOOD}
+def _ai_not_ready(state: str) -> dict:
+    if state == "downloading":
+        return {"status": "ai_not_ready", "reply": DOWNLOADING}
+    if state == "loading":
+        return {"status": "ai_not_ready", "reply": LOADING}
+    return {"status": "ai_not_ready", "reply": NOT_RUNNING}
+
+
+def _get_json(url, timeout=3):
+    try:
+        request = Request(url, method="GET")
+        with urlopen(request, timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except Exception:
+        return None
+
+
+def _model_in_memory(model=None) -> bool:
+    payload = _get_json(_local_url() + "/api/ps")
+    if not isinstance(payload, dict):
+        return False
+    return _model_listed(payload, model or _local_model())
+
+
+def _yes_no(text: str):
+    cleaned = _digits(text).strip().lower()
+    cleaned = re.sub(r"[.!?।,]+", "", cleaned)
+    cleaned = " ".join(cleaned.split())
+    if cleaned in YES_WORDS:
+        return "yes"
+    if cleaned in NO_WORDS:
+        return "no"
+    return None
+
+
+def _can_accept(value) -> bool:
+    try:
+        return float(value) > 0
+    except (TypeError, ValueError):
+        return False
+
+
+def _digits(text) -> str:
+    return str(text or "").translate(_DIGITS)
+
+
+def _number(value):
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    text = _digits(value).strip().replace(",", "")
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def _confidence(value) -> float:
+    number = _number(value)
+    if number is None or number < 0 or number > 1:
+        return 0.0
+    return number
+
+
+def _exact(value, names):
+    if value is None:
+        return None
+    wanted = " ".join(str(value).strip().casefold().split())
+    if not wanted:
+        return None
+    for name in names:
+        if " ".join(str(name).strip().casefold().split()) == wanted:
+            return name
+    return None
 
 
 def _names(conn, table) -> list:
     if table not in {"items", "customers", "suppliers"}:
         return []
     return [row["name"] for row in conn.execute(f"SELECT name FROM {table} ORDER BY id")]
-
-
-def _query_pairs(words) -> list:
-    pairs = []
-    for word in words:
-        if not isinstance(word, str) or word in SKIP:
-            continue
-        base = ALIASES.get(word, word)
-        skel = _skeleton(base)
-        if skel:
-            pairs.append((base, skel))
-    return pairs
-
-
-def _word_hit(base, skel, catalog_word) -> bool:
-    if _skeleton(catalog_word) != skel:
-        return False
-    if len(skel) > 1:
-        return True
-    catalog = catalog_word.lower()
-    return catalog.startswith(base) or base.startswith(catalog)
-
-
-def _cover_names(words, names) -> list:
-    pairs = _query_pairs(words)
-    if not pairs or not names:
-        return []
-    winners = []
-    for name in names:
-        parts = re.findall(r"[a-z0-9]+", name.lower())
-        if all(any(_word_hit(base, skel, part) for part in parts) for base, skel in pairs):
-            winners.append(name)
-    return winners
-
-
-def _match_names(words, names) -> list:
-    pairs = _query_pairs(words)
-    if not pairs or not names:
-        return []
-    scored = []
-    for name in names:
-        parts = re.findall(r"[a-z0-9]+", name.lower())
-        hits = sum(1 for base, skel in pairs if any(_word_hit(base, skel, part) for part in parts))
-        if hits:
-            scored.append((hits, name))
-    if not scored:
-        return []
-    best = max(hit for hit, _name in scored)
-    winners = []
-    for hit, name in scored:
-        if hit == best and name not in winners:
-            winners.append(name)
-    return winners
-
-
-def _skeleton(word) -> str:
-    chars = []
-    for char in word.lower():
-        if not char.isalpha():
-            continue
-        if chars and chars[-1] == char:
-            continue
-        chars.append(char)
-    return "".join(char for char in chars if char not in "aeiou")
-
-
-def _window(tokens, index) -> list:
-    return _at_distance(tokens, index, 1) + _at_distance(tokens, index, 2)
-
-
-def _at_distance(tokens, index, dist) -> list:
-    words = []
-    for pos in (index - dist, index + dist):
-        if pos < 0 or pos >= len(tokens):
-            continue
-        token = tokens[pos]
-        if isinstance(token, str):
-            words.append(token)
-    return words
-
-
-def _leftover_numbers(tokens, roles) -> list:
-    values = []
-    for index, token in enumerate(tokens):
-        if _is_num(token) and roles.get(index) not in {
-            "skip", "unit_price", "total", "cp", "sp", "paid_now", "low_alert", "qty", "amount",
-        }:
-            values.append(token[1])
-    return values
-
-
-def _prepare(text) -> list:
-    return _collapse_numbers(_normalise(text).split())
-
-
-def _normalise(text) -> str:
-    text = str(text).replace("₹", " rupaye ")
-    text = text.translate(str.maketrans("०१२३४५६७८९", "0123456789"))
-    text = _replace_known(text)
-    text = _transliterate(text).lower()
-    chars = []
-    for index, char in enumerate(text):
-        if char.isascii() and char.isalnum():
-            chars.append(char)
-        elif char == "." and index and index + 1 < len(text) and text[index - 1].isdigit() and text[index + 1].isdigit():
-            chars.append(char)
-        else:
-            chars.append(" ")
-    text = " ".join("".join(chars).split())
-    return text.replace(" kar do", " kardo").replace(" daal do", " daalo")
-
-
-def _replace_known(text) -> str:
-    keys = sorted(DEV_WORDS, key=len, reverse=True)
-    out = []
-    index = 0
-    while index < len(text):
-        matched = False
-        for key in keys:
-            if text.startswith(key, index):
-                out.append(" " + DEV_WORDS[key] + " ")
-                index += len(key)
-                matched = True
-                break
-        if not matched:
-            out.append(text[index])
-            index += 1
-    return "".join(out)
-
-
-def _transliterate(text) -> str:
-    out = []
-    index = 0
-    while index < len(text):
-        char = text[index]
-        if char in CONSONANTS:
-            base = CONSONANTS[char]
-            index += 1
-            if index < len(text) and text[index] == "्":
-                out.append(base)
-                index += 1
-            elif index < len(text) and text[index] in MATRA:
-                out.append(base + MATRA[text[index]])
-                index += 1
-            else:
-                nxt = text[index] if index < len(text) else ""
-                out.append(base + ("a" if nxt in CONSONANTS else ""))
-            if index < len(text) and text[index] in {"ं", "ँ"}:
-                out.append("n")
-                index += 1
-            continue
-        if char in VOWELS:
-            out.append(VOWELS[char])
-            index += 1
-            if index < len(text) and text[index] in {"ं", "ँ"}:
-                out.append("n")
-                index += 1
-            continue
-        if char in MATRA or char in {"्", "ं", "ँ", "़"}:
-            index += 1
-            continue
-        out.append(char)
-        index += 1
-    return "".join(out)
-
-
-def _collapse_numbers(words) -> list:
-    out = []
-    index = 0
-    while index < len(words):
-        value, nxt = _read_number(words, index)
-        if value is None:
-            out.append(words[index])
-            index += 1
-        else:
-            out.append(("n", value))
-            index = nxt
-    return out
-
-
-def _read_number(words, index):
-    if index >= len(words):
-        return None, index
-    word = words[index]
-    digit = _as_float(word)
-    if digit is not None:
-        return digit, index + 1
-    if word not in ONES and word not in FRAC and word not in SCALES:
-        return None, index
-    current = None
-    seen = False
-    while index < len(words):
-        word = words[index]
-        if word in FRAC and current is None:
-            current = FRAC[word]
-            seen = True
-            index += 1
-            continue
-        if word in ONES and current is None:
-            current = ONES[word]
-            seen = True
-            index += 1
-            if index < len(words) and words[index] in SCALES:
-                continue
-            break
-        if word in SCALES:
-            current = (1 if current is None else current) * SCALES[word]
-            seen = True
-            index += 1
-            if index < len(words) and (
-                words[index] in ONES or words[index] in FRAC or _as_float(words[index]) is not None
-            ):
-                extra, index = _read_number(words, index)
-                if extra is not None:
-                    current += extra
-            break
-        break
-    if not seen:
-        return None, index
-    return current, index
-
-
-def _numbers(tokens) -> list:
-    return [token[1] for token in tokens if _is_num(token)]
-
-
-def _is_num(token) -> bool:
-    return isinstance(token, tuple) and token and token[0] == "n"
-
-
-def _as_float(word):
-    if not isinstance(word, str):
-        return None
-    try:
-        return float(word)
-    except ValueError:
-        return None
 
 
 def _entry_id(conn, value):
@@ -1836,21 +1829,54 @@ def _entry_id(conn, value):
     return None if row is None else number
 
 
+def _known_engine(context) -> str:
+    name = context.get("engine") if isinstance(context, dict) else None
+    if name in ("free", "local"):
+        return name
+    if isinstance(name, str) and name.startswith("ovh:"):
+        return name
+    return "free"
+
+
+def _parse_json(text: str):
+    cleaned = text.strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.split("\n", 1)[-1]
+        if cleaned.endswith("```"):
+            cleaned = cleaned[: cleaned.rfind("```")]
+        cleaned = cleaned.strip()
+    try:
+        return json.loads(cleaned)
+    except json.JSONDecodeError:
+        start = cleaned.find("{")
+        end = cleaned.rfind("}")
+        if start >= 0 and end > start:
+            return json.loads(cleaned[start:end + 1])
+        raise
+
+
+def _model_listed(payload, model: str) -> bool:
+    if not model or not isinstance(payload, dict):
+        return False
+    for row in payload.get("models") or []:
+        if not isinstance(row, dict):
+            continue
+        for key in ("name", "model"):
+            name = str(row.get(key) or "")
+            if name == model or name.startswith(model + ":"):
+                return True
+    return False
+
+
 def _short(name) -> str:
     if not name:
         return "Saaman"
-    base = str(name).split("(")[0].strip()
-    parts = base.split()
-    while len(parts) > 1 and (
-        any(char.isdigit() for char in parts[-1]) or parts[-1].lower() in SIZE_WORDS
-    ):
-        parts.pop()
-    base = " ".join(parts).strip() or str(name)
+    base = str(name).split("(")[0].strip() or str(name).strip()
     return base[:1].upper() + base[1:]
 
 
 def _title(text) -> str:
-    return " ".join(part.capitalize() for part in str(text).split())
+    return " ".join(part[:1].upper() + part[1:] for part in str(text).split() if part)
 
 
 def _say(value) -> str:
@@ -1860,3 +1886,243 @@ def _say(value) -> str:
     if abs(number - round(number)) < 1e-9:
         return str(int(round(number)))
     return f"{number:.2f}"
+
+
+def _free_url() -> str:
+    return os.environ.get("FREE_AI_URL", "").strip() or "https://text.pollinations.ai/openai"
+
+
+def _free_model() -> str:
+    return os.environ.get("FREE_AI_MODEL", "").strip() or "openai"
+
+
+def _ovh_url() -> str:
+    return os.environ.get("OVH_AI_URL", "").strip().rstrip("/") or _OVH_DEFAULT
+
+
+def _clean_alternatives(raw) -> list:
+    found = []
+    if not isinstance(raw, list):
+        return found
+    for item in raw:
+        if isinstance(item, str):
+            text = _digits(item).strip()
+            confidence = None
+        elif isinstance(item, dict):
+            text = _digits(item.get("text") or "").strip()
+            confidence = _number(item.get("confidence"))
+        else:
+            continue
+        if not text or _has_phone(text):
+            continue
+        if confidence is None or confidence < 0 or confidence > 1:
+            confidence = None
+        found.append({"text": text, "confidence": confidence})
+        if len(found) >= 5:
+            break
+    return found
+
+
+_NUMBER_WORDS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+    "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "twenty": 20,
+    "thirty": 30, "forty": 40, "fifty": 50, "hundred": 100,
+    "ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "panch": 5, "paanch": 5,
+    "chhe": 6, "chhah": 6, "saat": 7, "aath": 8, "nau": 9, "das": 10,
+    "gyarah": 11, "barah": 12, "bees": 20, "tees": 30, "chalis": 40, "pachas": 50,
+    "sau": 100,
+    "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पांच": 5, "पाँच": 5, "छह": 6,
+    "सात": 7, "आठ": 8, "नौ": 9, "दस": 10, "ग्यारह": 11, "बारह": 12,
+    "बीस": 20, "तीस": 30, "चालीस": 40, "पचास": 50, "सौ": 100,
+}
+
+
+def _guess_numbers(text) -> list:
+    cleaned = _PHONE.sub(" ", _digits(text).casefold())
+    tokens = re.findall(r"\d+(?:\.\d+)?|[^\W\d_]+", cleaned, flags=re.UNICODE)
+    numbers = []
+    for token in tokens:
+        if re.fullmatch(r"\d+(?:\.\d+)?", token):
+            numbers.append(float(token))
+        elif token in _NUMBER_WORDS:
+            numbers.append(float(_NUMBER_WORDS[token]))
+    return numbers
+
+
+def _number_votes(alternatives) -> list:
+    votes = []
+    for alt in alternatives or []:
+        numbers = _guess_numbers(alt.get("text") or "")
+        if numbers:
+            votes.append(numbers)
+    return votes
+
+
+def _dispute(alternatives):
+    """Return (agreed counts, option values) when the guesses' numbers differ."""
+    votes = _number_votes(alternatives)
+    if len(votes) < 2 or all(vote == votes[0] for vote in votes[1:]):
+        return None
+    same_values = all(sorted(vote) == sorted(votes[0]) for vote in votes[1:])
+    counts = {}
+    for number in {value for vote in votes for value in vote}:
+        counts[number] = 0 if same_values else min(vote.count(number) for vote in votes)
+    options = []
+    seen = set()
+    for vote in votes:
+        tally = {}
+        for number in vote:
+            tally[number] = tally.get(number, 0) + 1
+        for number, count in tally.items():
+            if count > counts.get(number, 0) and number not in seen:
+                seen.add(number)
+                options.append(number)
+    return counts, options
+
+
+def _hold_disputed(parsed, alternatives):
+    found = _dispute(alternatives)
+    if not found:
+        return parsed
+    counts, options = found
+    pool = dict(counts)
+    missing = list(parsed.get("missing") or [])
+    asked = False
+    for entry in parsed.get("entries") or []:
+        fields = entry.get("fields") or {}
+        for key in NUMBER_KEYS:
+            if fields.get(key) is None:
+                continue
+            value = _number(fields.get(key))
+            if value is None:
+                continue
+            if _take_agreed(pool, value):
+                continue
+            fields.pop(key, None)
+            if not asked:
+                missing.insert(0, {
+                    "field": key if key != "amount" else "total",
+                    "question": _dispute_question(entry, key, options),
+                })
+                asked = True
+    if asked:
+        parsed["missing"] = missing
+    return parsed
+
+
+def _take_agreed(pool, value) -> bool:
+    for key, count in pool.items():
+        if count > 0 and abs(key - value) < 1e-6:
+            pool[key] = count - 1
+            return True
+    return False
+
+
+def _dispute_question(entry, key, options) -> str:
+    fields = entry.get("fields") or {}
+    item = fields.get("item") or fields.get("category") or ""
+    name = _short(item) if item else ""
+    choice = _option_text(options)
+    if key == "qty":
+        if name and choice:
+            return f"Kitne {name}? {choice}?"
+        if name:
+            return f"Kitne {name}?"
+        return f"Kitne? {choice}?" if choice else "Kitne?"
+    if name and choice:
+        return f"Kitne rupaye, {name}? {choice}?"
+    if choice:
+        return f"Kaunsa number? {choice}?"
+    return "Kaunsa number?"
+
+
+def _option_text(values) -> str:
+    labels = []
+    for value in values:
+        number = float(value)
+        labels.append(str(int(number)) if number.is_integer() else str(number))
+    if not labels:
+        return ""
+    if len(labels) == 1:
+        return labels[0]
+    if len(labels) == 2:
+        return labels[0] + " ya " + labels[1]
+    return ", ".join(labels[:-1]) + " ya " + labels[-1]
+
+
+def _focus_text(text, context, alternatives=None) -> str:
+    parts = [text or ""]
+    for alt in alternatives or []:
+        parts.append(str(alt.get("text") or ""))
+    if isinstance(context, dict):
+        parts.append(str(context.get("question") or ""))
+        known = context.get("entries") or context.get("fields") or ""
+        parts.append(json.dumps(known, ensure_ascii=False))
+    return " ".join(parts)
+
+
+def _closest(names, focus: str, limit: int) -> list:
+    words = re.findall(r"[^\W\d_]{2,}", focus or "", flags=re.UNICODE)
+    if not names:
+        return []
+    if not words:
+        return list(names)[:limit]
+    folded_words = [word.casefold() for word in words]
+    scored = []
+    for name in names:
+        tokens = re.findall(r"[^\W\d_]{2,}", str(name), flags=re.UNICODE) or [str(name)]
+        best = 0.0
+        whole = str(name).casefold()
+        for word in folded_words:
+            if word in whole:
+                best = 1.0
+                break
+            for token in tokens:
+                best = max(best, difflib.SequenceMatcher(None, word, token.casefold()).ratio())
+        scored.append((best, str(name)))
+    scored.sort(key=lambda item: (-item[0], item[1].casefold()))
+    return [name for _score, name in scored[:limit]]
+
+
+def _has_phone(value) -> bool:
+    return bool(_PHONE.search(str(value or "")))
+
+
+def _without_phones(value):
+    if isinstance(value, dict):
+        cleaned = {}
+        for key, item in value.items():
+            if "phone" in str(key).casefold():
+                continue
+            cleaned[key] = _without_phones(item)
+        return cleaned
+    if isinstance(value, list):
+        return [_without_phones(item) for item in value]
+    if isinstance(value, str) and _has_phone(value):
+        return ""
+    return value
+
+
+def _local_model() -> str:
+    return os.environ.get("LOCAL_MODEL", "").strip() or "qwen3:1.7b"
+
+
+def _local_url() -> str:
+    return os.environ.get("LOCAL_AI_URL", "").strip().rstrip("/") or "http://ollama:11434"
+
+
+def _ovh_refresh_loop() -> None:
+    global _ovh_models, _ovh_off, _ovh_checked
+    while True:
+        try:
+            _refresh_ovh_models()
+        except Exception as error:
+            print(f"ovh off: {type(error).__name__}", flush=True)
+            with _ovh_gate:
+                _ovh_models = []
+                _ovh_off = type(error).__name__
+                _ovh_checked = time.monotonic()
+        time.sleep(_OVH_REFRESH)
+
+
+threading.Thread(target=_ovh_refresh_loop, name="ovh-models", daemon=True).start()

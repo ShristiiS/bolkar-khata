@@ -1,13 +1,41 @@
 services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: bolkar-ollama
+    profiles: ["local-ai"]
+    environment:
+      OLLAMA_KEEP_ALIVE: "-1"
+    volumes:
+      - ollama-models:/root/.ollama
+    restart: unless-stopped
+
+  model-pull:
+    image: ollama/ollama:latest
+    profiles: ["local-ai"]
+    depends_on:
+      - ollama
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      LOCAL_MODEL: ${LOCAL_MODEL:-}
+    restart: "no"
+    entrypoint: ["sh", "-c", "until ollama list >/dev/null 2>&1; do sleep 2; done; ollama pull $${LOCAL_MODEL:-qwen3:1.7b} && ollama run $${LOCAL_MODEL:-qwen3:1.7b} 'ok' >/dev/null"]
+
   bolkar-khata:
     build: .
     container_name: bolkar-khata
     ports:
       - "3000:3000"
     environment:
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      FREE_AI_URL: ${FREE_AI_URL:-https://text.pollinations.ai/openai}
+      FREE_AI_MODEL: ${FREE_AI_MODEL:-openai}
+      POLLINATIONS_API_KEY: ${POLLINATIONS_API_KEY:-}
+      OVH_AI_URL: ${OVH_AI_URL:-}
+      LOCAL_AI_URL: http://ollama:11434
+      LOCAL_MODEL: ${LOCAL_MODEL:-qwen3:1.7b}
       TZ: Asia/Kolkata
     volumes:
       - ./data:/app/data
     restart: unless-stopped
+
+volumes:
+  ollama-models:

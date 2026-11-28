@@ -37,6 +37,9 @@
       band: "Band karo",
       haan: "Haan",
       nahi: "Nahi",
+      daamBadlo: "Daam badlo",
+      sahiDaam: "Sahi daam kitna?",
+      priceCancel: "Theek hai, kuch save nahi kiya.",
       pakka: "Pakka hatana hai?",
       bechna: "Haan, N bechna hai",
       wapasLo: "Haan, N wapas lo",
@@ -51,6 +54,9 @@
       kharchaKya: "Kis cheez ka kharcha",
       rakamRupee: "Rakam (₹)",
       micHint: "Mic dabaiye aur boliye",
+      micAnswer: "Mic dabake jawab dijiye",
+      aur: "Aur…",
+      wait: "{n} second mein samjhega…",
       micOn: "Sun raha hoon… boliye",
       micSoon: "Mic jaldi aa raha hai",
       noVoice: "Is browser mein awaaz nahi chalti. Chrome use kariye ya neeche likhiye.",
@@ -63,6 +69,9 @@
       playClip: "Clip suno",
       youSaid: "Aapne kaha:",
       listenNow: "Sun raha hoon…",
+      thinking: "Samajh raha hoon…",
+      aiBanner: "AI model taiyaar ho raha hai (pehli baar ~1.2 GB download). Tab tak form se entry kariye.",
+      aiLoading: "AI model load ho raha hai…",
       dekho: "Dekho ›",
       rukiye: "Rukiye",
       stockWord: "stock",
@@ -271,6 +280,9 @@
       band: "बंद करो",
       haan: "हाँ",
       nahi: "नहीं",
+      daamBadlo: "दाम बदलो",
+      sahiDaam: "सही दाम कितना?",
+      priceCancel: "ठीक है, कुछ सेव नहीं किया।",
       pakka: "पक्का हटाना है?",
       bechna: "हाँ, N बेचना है",
       wapasLo: "हाँ, N वापस लो",
@@ -285,6 +297,9 @@
       kharchaKya: "किस चीज़ का खर्चा",
       rakamRupee: "रकम (₹)",
       micHint: "माइक दबाइए और बोलिए",
+      micAnswer: "माइक दबाके जवाब दीजिए",
+      aur: "और…",
+      wait: "{n} सेकंड में समझेगा…",
       micOn: "सुन रहा हूँ… बोलिए",
       micSoon: "माइक जल्दी आ रहा है",
       noVoice: "इस ब्राउज़र में आवाज़ नहीं चलती। क्रोम इस्तेमाल करिए या नीचे लिखिए।",
@@ -297,6 +312,9 @@
       playClip: "क्लिप सुनो",
       youSaid: "आपने कहा:",
       listenNow: "सुन रहा हूँ…",
+      thinking: "समझ रहा हूँ…",
+      aiBanner: "AI मॉडल तैयार हो रहा है (पहली बार ~1.2 GB डाउनलोड). तब तक फॉर्म से एंट्री करिए।",
+      aiLoading: "AI मॉडल लोड हो रहा है…",
       dekho: "देखो ›",
       rukiye: "रुकिए",
       stockWord: "स्टॉक",
@@ -517,8 +535,12 @@
   var pendingQuestion = "";
   var followGen = 0;
   var autoListen = false;
+  var listenAuto = false;
+  var promptAnswer = false;
+  var waitTimer = null;
   var listenTab = "bolo";
   var stripState = null;
+  var voiceThinking = false;
   var stripTimer = null;
   var highlights = [];
   var scrollFresh = false;
@@ -564,7 +586,16 @@
       });
       col.appendChild(chips);
     }
-    if (msg.pending && choiceButtons(msg.status, msg.allowed)) {
+    if (msg.pending && isAmountField(msg.field) && msg.status === "ask") {
+      var amounts = document.createElement("div");
+      amounts.className = "bubble-actions";
+      addAmountButtons(amounts, msg.text, "nahi");
+      col.appendChild(amounts);
+      var stopAmt = document.createElement("div");
+      stopAmt.className = "bubble-actions";
+      stopAmt.appendChild(stopButton());
+      col.appendChild(stopAmt);
+    } else if (msg.pending && choiceButtons(msg.status, msg.allowed)) {
       col.appendChild(answerButtons(choiceButtons(msg.status, msg.allowed)));
     } else if (msg.pending && msg.status === "ask") {
       var stop = document.createElement("div");
@@ -653,6 +684,7 @@
         interim: liveUtterance.interim || ""
       });
     }
+    if (voiceThinking) appendThinking(list);
     var chat = document.getElementById("chat");
     chat.scrollTop = chat.scrollHeight;
   }
@@ -710,8 +742,26 @@
       button.setAttribute("aria-label", listening ? t("micOn") : t("micHint"));
     });
     var hint = document.getElementById("mic-hint");
-    if (hint) hint.textContent = listening ? t("micOn") : t("micHint");
+    if (hint) {
+      if (listening) hint.textContent = t("micOn");
+      else if (promptAnswer && pendingContext) hint.textContent = t("micAnswer");
+      else hint.textContent = t("micHint");
+    }
     paintStrip();
+  }
+
+  function readAlternatives(result) {
+    var list = [];
+    if (!result) return list;
+    var count = Math.min(result.length || 0, 5);
+    for (var i = 0; i < count; i++) {
+      var alt = result[i];
+      var said = alt && alt.transcript ? String(alt.transcript).trim() : "";
+      if (!said) continue;
+      var confidence = alt && typeof alt.confidence === "number" && isFinite(alt.confidence) ? alt.confidence : 0;
+      list.push({ text: said, confidence: confidence });
+    }
+    return list;
   }
 
   function stopTracks() {
@@ -816,7 +866,7 @@
     renderMessages();
   }
 
-  function submitHeard(text, blob, tab) {
+  function submitHeard(text, blob, tab, alternatives) {
     var clean = String(text || "").trim();
     if (!clean || savesInFlight > 0) return;
     var context = pendingContext;
@@ -835,7 +885,7 @@
     }).then(function (saved) {
       var entryId = saved ? saved.id : null;
       rememberHeard(clean, entryId, saved && saved.hasClip);
-      return askVoice(clean, useTab, entryId, context);
+      return askVoice(clean, useTab, entryId, context, alternatives);
     }).catch(function () {
       showToast(null, "server");
       liveUtterance = null;
@@ -863,6 +913,7 @@
     listenGen += 1;
     if (denied) showToast(null, "micDenied");
     listening = false;
+    listenAuto = false;
     liveUtterance = null;
     paintMic();
     renderMessages();
@@ -875,34 +926,54 @@
 
   function onRecognitionEnd(gen) {
     if (gen !== listenGen) return;
+    var wasAuto = listenAuto;
+    listenAuto = false;
     listening = false;
     paintMic();
     var text = heardText();
+    var alternatives = liveUtterance && liveUtterance.alternatives ? liveUtterance.alternatives : [];
     recognition = null;
     finishRecorder().then(function (blob) {
       if (gen !== listenGen) return;
       liveUtterance = null;
       if (!text) {
+        if (wasAuto && pendingContext) {
+          promptAnswer = true;
+          renderMessages();
+          paintMic();
+          return;
+        }
         chatLog.push({ kind: "answer", key: "heardNone" });
         renderMessages();
         paintStrip();
         return;
       }
-      submitHeard(text, blob, listenTab);
+      promptAnswer = false;
+      submitHeard(text, blob, listenTab, alternatives);
     });
   }
 
-  function startMic() {
+  function speechLang() {
+    return lang === "hi" ? "hi-IN" : "en-IN";
+  }
+
+  function startMic(automatic) {
     var Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Rec) {
       showToast(null, "noVoice");
       listening = false;
+      listenAuto = false;
       paintMic();
       return;
     }
-    autoListen = false;
-    followGen += 1;
-    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (error) {}
+    listenAuto = !!automatic;
+    if (!automatic) {
+      autoListen = false;
+      followGen += 1;
+      promptAnswer = false;
+      stopWait();
+      try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (error) {}
+    }
     listenTab = voiceTab();
     var gen = ++listenGen;
     listening = true;
@@ -911,20 +982,27 @@
     renderMessages();
     beginRecorder(gen);
     var rec = new Rec();
-    rec.lang = "hi-IN";
+    rec.lang = speechLang();
     rec.interimResults = true;
     rec.continuous = false;
+    rec.maxAlternatives = 5;
     rec.onresult = function (event) {
       if (gen !== listenGen) return;
       var finalText = "";
       var interim = "";
+      var alternatives = [];
+      var finalCount = 0;
       var results = event.results || [];
       for (var i = 0; i < results.length; i++) {
         var piece = results[i][0] ? results[i][0].transcript : "";
-        if (results[i].isFinal) finalText += piece;
-        else interim += piece;
+        if (results[i].isFinal) {
+          finalText += piece;
+          finalCount += 1;
+          alternatives = readAlternatives(results[i]);
+        } else interim += piece;
       }
-      liveUtterance = { final: finalText, interim: interim };
+      if (finalCount !== 1) alternatives = [];
+      liveUtterance = { final: finalText, interim: interim, alternatives: alternatives };
       renderMessages();
       paintStrip();
     };
@@ -964,6 +1042,7 @@
   function dropListen() {
     listenGen += 1;
     listening = false;
+    listenAuto = false;
     liveUtterance = null;
     paintMic();
     renderMessages();
@@ -982,6 +1061,7 @@
     box.value = "";
     followGen += 1;
     autoListen = false;
+    promptAnswer = false;
     try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (error) {}
     if (listening) dropListen();
     submitHeard(text, null, voiceTab());
@@ -1063,7 +1143,11 @@
     pendingContext = null;
     pendingQuestion = "";
     autoListen = false;
+    promptAnswer = false;
     followGen += 1;
+    stopWait();
+    var typeBox = document.getElementById("type-box");
+    if (typeBox) typeBox.inputMode = "text";
     chatLog.forEach(function (msg) {
       if (msg.kind === "answer") msg.pending = false;
     });
@@ -1081,6 +1165,7 @@
   function answerQuestion(text) {
     followGen += 1;
     autoListen = false;
+    promptAnswer = false;
     try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (error) {}
     if (listening) dropListen();
     submitHeard(text, null, voiceTab());
@@ -1098,8 +1183,157 @@
     return button;
   }
 
+  function isAmountField(field) {
+    return field === "qty" || field === "amount" || field === "price" || field === "total" || field === "paid_now" || field === "cp" || field === "sp";
+  }
+
+  function amountChoices(question) {
+    var found = [];
+    var match;
+    var re = /\d+(?:\.\d+)?/g;
+    var text = String(question || "").replace(/[०-९]/g, function (ch) {
+      return String("०१२३४५६७८९".indexOf(ch));
+    });
+    while ((match = re.exec(text))) {
+      var num = Number(match[0]);
+      if (!isFinite(num) || num <= 0) continue;
+      var label = Math.abs(num - Math.round(num)) < 1e-9 ? String(Math.round(num)) : String(num);
+      if (found.indexOf(label) < 0) found.push(label);
+    }
+    ["1", "2", "3", "5", "10"].forEach(function (n) {
+      if (found.indexOf(n) < 0) found.push(n);
+    });
+    return found;
+  }
+
+  function focusNumberBox() {
+    if (currentTab !== "home") showTab("home");
+    var box = document.getElementById("type-box");
+    if (!box) return;
+    box.inputMode = "numeric";
+    box.focus();
+  }
+
+  function addAmountButtons(row, question, classFor) {
+    amountChoices(question).forEach(function (n) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = classFor;
+      button.textContent = n;
+      button.addEventListener("click", function (event) {
+        event.stopPropagation();
+        answerQuestion(n);
+      });
+      row.appendChild(button);
+    });
+    var more = document.createElement("button");
+    more.type = "button";
+    more.className = classFor;
+    more.textContent = t("aur");
+    more.addEventListener("click", function (event) {
+      event.stopPropagation();
+      focusNumberBox();
+    });
+    row.appendChild(more);
+  }
+
+  function stopWait() {
+    clearTimeout(waitTimer);
+    waitTimer = null;
+    var next = [];
+    var had = false;
+    chatLog.forEach(function (msg) {
+      if (msg.wait) had = true;
+      else next.push(msg);
+    });
+    if (had) chatLog = next;
+    if (stripState && stripState.waiting) {
+      if (pendingContext && pendingQuestion) {
+        stripState = {
+          said: stripState.said || "",
+          reply: pendingQuestion,
+          status: pendingContext.phase || "ask",
+          pending: true,
+          waiting: false,
+          allowed: pendingContext.fields ? pendingContext.fields.allowed : null,
+          field: pendingContext.field || "",
+          otherTab: ""
+        };
+      } else {
+        stripState = null;
+      }
+    }
+  }
+
+  function startWait(seconds, text, tab, entryId, context, alternatives, mine) {
+    var left = Math.max(1, Math.ceil(Number(seconds) || 1));
+    function show() {
+      var line = t("wait").replace("{n}", String(left));
+      var msg = null;
+      for (var i = 0; i < chatLog.length; i++) {
+        if (chatLog[i].wait) msg = chatLog[i];
+      }
+      if (!msg) chatLog.push({ kind: "answer", text: line, wait: true });
+      else msg.text = line;
+      renderMessages();
+      if (currentTab !== "home") {
+        stripState = {
+          said: text,
+          reply: line,
+          status: "wait",
+          waiting: true,
+          pending: false,
+          field: "",
+          otherTab: ""
+        };
+        paintStrip();
+      }
+    }
+    function tick() {
+      if (mine !== followGen) return;
+      left -= 1;
+      if (left <= 0) {
+        waitTimer = null;
+        stopWait();
+        askVoice(text, tab, entryId, context, alternatives);
+        return;
+      }
+      show();
+      waitTimer = setTimeout(tick, 1000);
+    }
+    show();
+    clearTimeout(waitTimer);
+    waitTimer = setTimeout(tick, 1000);
+  }
+
+  function isPending(status) {
+    return status === "ask" || status === "confirm" || status === "not_enough_stock" || status === "too_many_returns" || status === "check_price";
+  }
+
+  function spinnerEl() {
+    var spin = document.createElement("span");
+    spin.className = "spinner";
+    spin.setAttribute("aria-hidden", "true");
+    return spin;
+  }
+
+  function appendThinking(list) {
+    var bubble = document.createElement("div");
+    bubble.className = "bubble answer";
+    var col = document.createElement("div");
+    col.className = "bubble-col thinking-line";
+    col.appendChild(spinnerEl());
+    var text = document.createElement("span");
+    text.className = "bubble-text";
+    text.textContent = t("thinking");
+    col.appendChild(text);
+    bubble.appendChild(col);
+    list.appendChild(bubble);
+  }
+
   function choiceButtons(status, allowed) {
-    if (status === "not_enough_stock") return "both";
+    if (status === "check_price") return "price";
+    if (status === "confirm" || status === "not_enough_stock") return "both";
     if (status !== "too_many_returns") return "";
     return Number(allowed) > 0 ? "both" : "nahi";
   }
@@ -1107,6 +1341,21 @@
   function answerButtons(mode) {
     var row = document.createElement("div");
     row.className = "bubble-actions";
+    if (mode === "price") {
+      [["haan", "haan"], ["nahi", "nahi"], ["daamBadlo", "nahi"]].forEach(function (pair) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.className = pair[1];
+        button.textContent = t(pair[0]);
+        button.addEventListener("click", function (event) {
+          event.stopPropagation();
+          if (pair[0] === "daamBadlo") startVoiceDaamBadlo();
+          else answerQuestion(pair[0] === "haan" ? "haan" : "nahi");
+        });
+        row.appendChild(button);
+      });
+      return row;
+    }
     var words = mode === "nahi" ? ["nahi"] : ["haan", "nahi"];
     words.forEach(function (word) {
       var button = document.createElement("button");
@@ -1122,6 +1371,32 @@
     return row;
   }
 
+  function startVoiceDaamBadlo() {
+    if (!pendingContext) return;
+    followGen += 1;
+    autoListen = false;
+    promptAnswer = false;
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (error) {}
+    if (listening) dropListen();
+    var check = (pendingContext.fields && pendingContext.fields.check_field) || pendingContext.field || "price";
+    pendingContext = Object.assign({}, pendingContext, {
+      phase: "ask",
+      field: check === "cp" ? "cp" : "price"
+    });
+    if (pendingContext.fields) {
+      pendingContext.fields = Object.assign({}, pendingContext.fields);
+      delete pendingContext.fields.price_ok;
+    }
+    pendingQuestion = t("sahiDaam");
+    paintTypePlaceholder();
+    pushAnswer(pendingQuestion, [], null, "ask", null, pendingContext.field);
+    showVoiceStrip("", pendingQuestion, "ask", []);
+    speak(pendingQuestion, function () {
+      if (!pendingContext || listening) return;
+      startMic(true);
+    });
+  }
+
   function hideStrip() {
     clearTimeout(stripTimer);
     stripTimer = null;
@@ -1132,6 +1407,7 @@
     if (!el) return;
     el.classList.remove("show");
     el.hidden = true;
+    el.removeAttribute("data-pending");
     el.textContent = "";
   }
 
@@ -1139,16 +1415,117 @@
     var el = document.getElementById("voice-strip");
     var app = document.querySelector(".app");
     if (!el) return null;
+    var first = el.hidden;
     el.hidden = false;
     if (app) app.classList.add("voice-open");
-    requestAnimationFrame(function () { el.classList.add("show"); });
+    if (first) requestAnimationFrame(function () { el.classList.add("show"); });
+    else el.classList.add("show");
     return el;
   }
 
   function armStripHide() {
     clearTimeout(stripTimer);
-    if (!stripState || stripState.pending || listening) return;
+    stripTimer = null;
+    if (!stripState || stripState.pending || stripState.waiting || listening || voiceThinking) return;
     stripTimer = setTimeout(hideStrip, 6000);
+  }
+
+  function pendingStripKey() {
+    return [
+      stripState.status || "",
+      stripState.reply || "",
+      stripState.said || "",
+      stripState.allowed == null ? "" : String(stripState.allowed),
+      stripState.field || "",
+      lang
+    ].join("\n");
+  }
+
+  function paintPendingStrip() {
+    var el = showStripEl();
+    if (!el || !stripState) return;
+    clearTimeout(stripTimer);
+    stripTimer = null;
+    var key = pendingStripKey();
+    if (el.getAttribute("data-pending") !== key) {
+      el.setAttribute("data-pending", key);
+      el.textContent = "";
+      var said = document.createElement("div");
+      said.className = "strip-said";
+      said.textContent = t("youSaid") + " " + (stripState.said || "");
+      var reply = document.createElement("div");
+      reply.className = "strip-reply";
+      reply.textContent = stripState.reply || "";
+      var live = document.createElement("div");
+      live.className = "strip-live";
+      var dot = document.createElement("span");
+      dot.className = "strip-dot";
+      var words = document.createElement("span");
+      words.className = "strip-words";
+      live.appendChild(dot);
+      live.appendChild(words);
+      var hint = document.createElement("div");
+      hint.className = "strip-hint";
+      el.appendChild(said);
+      el.appendChild(reply);
+      el.appendChild(live);
+      el.appendChild(hint);
+      var actions = document.createElement("div");
+      actions.className = "strip-actions";
+      if (stripState.status === "ask" && isAmountField(stripState.field)) {
+        addAmountButtons(actions, stripState.reply, "strip-btn");
+        actions.appendChild(stopButton());
+      } else {
+        var choice = choiceButtons(stripState.status, stripState.allowed);
+        if (choice === "price") {
+          [["haan", "haan"], ["nahi", "nahi"], ["daamBadlo", "nahi"]].forEach(function (pair) {
+            var button = document.createElement("button");
+            button.type = "button";
+            button.className = "strip-btn " + pair[1];
+            button.textContent = t(pair[0]);
+            button.addEventListener("click", function (event) {
+              event.stopPropagation();
+              if (pair[0] === "daamBadlo") startVoiceDaamBadlo();
+              else answerQuestion(pair[0] === "haan" ? "haan" : "nahi");
+            });
+            actions.appendChild(button);
+          });
+        } else if (choice) {
+          var labels = choice === "nahi" ? ["nahi"] : ["haan", "nahi"];
+          labels.forEach(function (word) {
+            var button = document.createElement("button");
+            button.type = "button";
+            button.className = "strip-btn " + (word === "haan" ? "haan" : "nahi");
+            button.textContent = t(word);
+            button.addEventListener("click", function (event) {
+              event.stopPropagation();
+              answerQuestion(word);
+            });
+            actions.appendChild(button);
+          });
+        }
+        if (stripState.status === "ask") actions.appendChild(stopButton());
+      }
+      if (actions.childNodes.length) el.appendChild(actions);
+    }
+    var liveRow = el.querySelector(".strip-live");
+    var liveWords = el.querySelector(".strip-words");
+    if (listening) {
+      liveRow.hidden = false;
+      var heard = heardText();
+      liveWords.textContent = heard ? heard + " " + t("listenNow") : t("listenNow");
+    } else if (liveRow) {
+      liveRow.hidden = true;
+    }
+    var hintRow = el.querySelector(".strip-hint");
+    if (hintRow) {
+      if (promptAnswer && !listening) {
+        hintRow.hidden = false;
+        hintRow.textContent = t("micAnswer");
+      } else {
+        hintRow.hidden = true;
+      }
+    }
   }
 
   function paintStrip() {
@@ -1161,8 +1538,29 @@
       if (homeApp) homeApp.classList.remove("voice-open");
       return;
     }
+    if (stripState && stripState.pending && !voiceThinking) {
+      paintPendingStrip();
+      return;
+    }
+    el.removeAttribute("data-pending");
+    if (voiceThinking) {
+      clearTimeout(stripTimer);
+      stripTimer = null;
+      var busy = showStripEl();
+      if (!busy) return;
+      busy.textContent = "";
+      var thinking = document.createElement("div");
+      thinking.className = "strip-live";
+      thinking.appendChild(spinnerEl());
+      var label = document.createElement("span");
+      label.textContent = t("thinking");
+      thinking.appendChild(label);
+      busy.appendChild(thinking);
+      return;
+    }
     if (listening) {
       clearTimeout(stripTimer);
+      stripTimer = null;
       var live = showStripEl();
       if (!live) return;
       live.textContent = "";
@@ -1171,11 +1569,23 @@
       var dot = document.createElement("span");
       dot.className = "strip-dot";
       var words = document.createElement("span");
-      var heard = heardText();
-      words.textContent = heard ? heard + " " + t("listenNow") : t("listenNow");
+      var heardNow = heardText();
+      words.textContent = heardNow ? heardNow + " " + t("listenNow") : t("listenNow");
       row.appendChild(dot);
       row.appendChild(words);
       live.appendChild(row);
+      return;
+    }
+    if (stripState && stripState.waiting) {
+      clearTimeout(stripTimer);
+      stripTimer = null;
+      var waiting = showStripEl();
+      if (!waiting) return;
+      waiting.textContent = "";
+      var waitReply = document.createElement("div");
+      waitReply.className = "strip-reply";
+      waitReply.textContent = stripState.reply || "";
+      waiting.appendChild(waitReply);
       return;
     }
     if (!stripState) {
@@ -1195,24 +1605,6 @@
     box.appendChild(reply);
     var actions = document.createElement("div");
     actions.className = "strip-actions";
-    var choice = stripState.pending ? choiceButtons(stripState.status, stripState.allowed) : "";
-    if (choice) {
-      var words = choice === "nahi" ? ["nahi"] : ["haan", "nahi"];
-      words.forEach(function (word) {
-        var button = document.createElement("button");
-        button.type = "button";
-        button.className = "strip-btn " + (word === "haan" ? "haan" : "nahi");
-        button.textContent = t(word);
-        button.addEventListener("click", function (event) {
-          event.stopPropagation();
-          answerQuestion(word);
-        });
-        actions.appendChild(button);
-      });
-    }
-    if (stripState.pending && stripState.status === "ask") {
-      actions.appendChild(stopButton());
-    }
     if (stripState.otherTab) {
       var link = document.createElement("button");
       link.type = "button";
@@ -1225,9 +1617,10 @@
       actions.appendChild(link);
     }
     if (actions.childNodes.length) box.appendChild(actions);
+    armStripHide();
   }
 
-  function pushAnswer(reply, chips, entryId, status, allowed) {
+  function pushAnswer(reply, chips, entryId, status, allowed, field) {
     chatLog.forEach(function (msg) {
       if (msg.kind === "answer") msg.pending = false;
     });
@@ -1237,8 +1630,9 @@
       chips: chips || [],
       entryId: entryId,
       status: status,
-      pending: status === "ask" || status === "not_enough_stock" || status === "too_many_returns",
-      allowed: allowed
+      pending: isPending(status),
+      allowed: allowed,
+      field: field || ""
     });
     renderMessages();
   }
@@ -1260,8 +1654,9 @@
       said: said,
       reply: reply,
       status: status,
-      pending: status === "ask" || status === "not_enough_stock" || status === "too_many_returns",
+      pending: isPending(status),
       allowed: allowed,
+      field: (pendingContext && pendingContext.field) || "",
       otherTab: status === "saved" ? otherSavedTab(entries) : ""
     };
     paintStrip();
@@ -1298,14 +1693,22 @@
     markFresh(rows, true);
   }
 
-  function askVoice(text, tab, entryId, context) {
+  function askVoice(text, tab, entryId, context, alternatives) {
     var mine = ++followGen;
     autoListen = false;
+    stopWait();
+    voiceThinking = true;
+    renderMessages();
+    paintStrip();
     var body = { text: text, tab: tab };
     if (entryId != null) body.entry_id = entryId;
     if (context) body.context = context;
+    if (alternatives && alternatives.length) body.alternatives = alternatives;
     return sendJson("/api/voice", "POST", body).then(function (result) {
+      voiceThinking = false;
       if (!result.ok || !result.data || !result.data.status) {
+        renderMessages();
+        paintStrip();
         showToast(null, "server");
         return;
       }
@@ -1328,22 +1731,28 @@
         speak(reply);
         return;
       }
-      if (status === "ask" || status === "not_enough_stock" || status === "too_many_returns") {
+      if (status === "confirm" || status === "ask" || status === "not_enough_stock" || status === "too_many_returns" || status === "check_price") {
         pendingContext = data.context || null;
         pendingQuestion = reply;
         var allowed = pendingContext && pendingContext.fields ? pendingContext.fields.allowed : null;
         paintTypePlaceholder();
-        pushAnswer(reply, [], entryId, status, allowed);
+        pushAnswer(reply, [], entryId, status, allowed, pendingContext && pendingContext.field);
         showVoiceStrip(text, reply, status, [], allowed);
         autoListen = true;
+        promptAnswer = false;
         speak(reply, function () {
           if (mine !== followGen || !autoListen || !pendingContext || listening) return;
           autoListen = false;
-          startMic();
+          startMic(true);
         });
         return;
       }
-      if (status === "cancelled" || status === "not_understood") {
+      if (status === "wait") {
+        if (mine !== followGen) return;
+        startWait(data.seconds, text, tab, entryId, context, alternatives, mine);
+        return;
+      }
+      if (status === "cancelled" || status === "not_understood" || status === "ai_not_ready") {
         clearPending();
         pushAnswer(reply, [], entryId, status);
         showVoiceStrip(text, reply, status, []);
@@ -1351,8 +1760,31 @@
         return;
       }
       clearPending();
+      renderMessages();
+      paintStrip();
+      showToast(null, "server");
+    }, function () {
+      voiceThinking = false;
+      renderMessages();
+      paintStrip();
       showToast(null, "server");
     });
+  }
+
+  function checkAi() {
+    fetchJson("/api/health").then(function (result) {
+      var banner = document.getElementById("ai-banner");
+      if (!banner || !result.ok || !result.data) return;
+      var data = result.data;
+      if (data.free_ai === "on") {
+        banner.hidden = true;
+        return;
+      }
+      var loading = data.local_ai === "loading";
+      banner.setAttribute("data-t", loading ? "aiLoading" : "aiBanner");
+      banner.textContent = t(loading ? "aiLoading" : "aiBanner");
+      banner.hidden = !loading;
+    }).catch(function () {});
   }
 
   function openVoiceTab(tab) {
@@ -1461,6 +1893,105 @@
     });
   }
 
+  var BLOCKED_TTS_LANGS = {
+    "mr-in": 1,
+    "bn-in": 1,
+    "ta-in": 1,
+    "te-in": 1,
+    "gu-in": 1,
+    "kn-in": 1,
+    "ml-in": 1,
+    "pa-in": 1
+  };
+  var ttsVoiceByLang = { hl: null, hi: null };
+  var ttsVoiceLogged = false;
+
+  function normVoiceLang(code) {
+    return String(code || "").toLowerCase().replace(/_/g, "-");
+  }
+
+  function voiceBlocked(voice) {
+    return !!BLOCKED_TTS_LANGS[normVoiceLang(voice && voice.lang)];
+  }
+
+  function bestScoredVoice(voices, scoreFn) {
+    var best = null;
+    var bestScore = -1;
+    for (var i = 0; i < voices.length; i++) {
+      var voice = voices[i];
+      if (!voice || voiceBlocked(voice)) continue;
+      var score = scoreFn(voice);
+      if (score > bestScore) {
+        bestScore = score;
+        best = voice;
+      }
+    }
+    return best;
+  }
+
+  function scoreEnInVoice(voice) {
+    var code = normVoiceLang(voice.lang);
+    var name = String(voice.name || "");
+    var score = 0;
+    if (code === "en-in") score = 100;
+    else if (code === "en" || code.indexOf("en-") === 0) score = 50;
+    else return -1;
+    if (/google/i.test(name)) score += 20;
+    else if (/microsoft/i.test(name)) score += 10;
+    return score;
+  }
+
+  function scoreHiInVoice(voice) {
+    var code = normVoiceLang(voice.lang);
+    if (code !== "hi-in") return -1;
+    var name = String(voice.name || "");
+    var score = 100;
+    if (/google/i.test(name) && (/hindi|हिन्दी|हिंदी/i.test(name))) score += 30;
+    else if (/hindi|हिन्दी|हिंदी/i.test(name)) score += 20;
+    else if (/google/i.test(name)) score += 10;
+    return score;
+  }
+
+  function pickEnInVoice(voices) {
+    return bestScoredVoice(voices, scoreEnInVoice);
+  }
+
+  function pickTtsVoice() {
+    var key = lang === "hi" ? "hi" : "hl";
+    if (ttsVoiceByLang[key]) return ttsVoiceByLang[key];
+    if (!window.speechSynthesis) return null;
+    var voices = window.speechSynthesis.getVoices() || [];
+    if (!voices.length) return null;
+    var voice = key === "hi"
+      ? (bestScoredVoice(voices, scoreHiInVoice) || pickEnInVoice(voices))
+      : pickEnInVoice(voices);
+    if (!voice) return null;
+    ttsVoiceByLang[key] = voice;
+    if (!ttsVoiceLogged) {
+      ttsVoiceLogged = true;
+      console.log("tts voice: " + voice.name + " " + voice.lang);
+    }
+    return voice;
+  }
+
+  function warmTtsVoices() {
+    if (!window.speechSynthesis) return;
+    try { window.speechSynthesis.getVoices(); } catch (error) {}
+    var onVoices = function () {
+      ttsVoiceByLang.hl = null;
+      ttsVoiceByLang.hi = null;
+      pickTtsVoice();
+    };
+    try {
+      if (typeof window.speechSynthesis.addEventListener === "function") {
+        window.speechSynthesis.addEventListener("voiceschanged", onVoices);
+      } else {
+        window.speechSynthesis.onvoiceschanged = onVoices;
+      }
+    } catch (error) {}
+    pickTtsVoice();
+  }
+
   function speak(text, onend) {
     try {
       if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== "function") {
@@ -1473,8 +2004,11 @@
         return;
       }
       var utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = "hi-IN";
-      utterance.rate = 1;
+      utterance.lang = lang === "hi" ? "hi-IN" : "en-IN";
+      utterance.rate = 1.0;
+      utterance.pitch = 1.0;
+      var voice = pickTtsVoice();
+      if (voice) utterance.voice = voice;
       if (onend) {
         var done = false;
         var timer = setTimeout(function () { finish(); }, Math.min(8000, 900 + String(text).length * 70));
@@ -2383,14 +2917,94 @@
     box.textContent = "";
   }
 
+  var formPriceOk = false;
+
+  function priceFieldForCheck(data) {
+    var which = data && data.field;
+    var tab = form && form.tab;
+    if (tab === "stock") return which === "cp" ? "cp" : "sp";
+    if (tab === "purchase") return "rate";
+    if (which === "cp") return "cp";
+    return "price";
+  }
+
+  function focusCheckPriceField(data) {
+    formPriceOk = false;
+    clearAsk();
+    var key = priceFieldForCheck(data);
+    var el = document.getElementById("field-" + key);
+    if (!el && key === "rate") {
+      el = document.getElementById("field-cost") || document.getElementById("field-cp");
+    }
+    if (!el) return;
+    try {
+      el.focus();
+      if (typeof el.select === "function") el.select();
+    } catch (error) {}
+  }
+
+  function bindPriceEditClear(input) {
+    input.addEventListener("input", function () {
+      if (lastAsk && lastAsk.status === "check_price") {
+        formPriceOk = false;
+        clearAsk();
+      }
+    });
+  }
+
   function showAsk(data) {
     lastAsk = data || null;
     var box = document.getElementById("sheet-ask");
     box.hidden = false;
     box.textContent = "";
     var text = document.createElement("p");
-    text.textContent = data && data.questionKey ? t(data.questionKey) : ((data && data.question) || t("server"));
+    text.textContent = data && data.questionKey ? t(data.questionKey) : ((data && (data.message || data.question)) || t("server"));
     box.appendChild(text);
+    if (data && data.status === "check_price") {
+      formPriceOk = false;
+      var actions = document.createElement("div");
+      actions.className = "ask-actions";
+      var yes = document.createElement("button");
+      yes.type = "button";
+      yes.className = "ask-go haan";
+      yes.textContent = t("haan");
+      yes.addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        formPriceOk = true;
+        submitForm();
+      });
+      var no = document.createElement("button");
+      no.type = "button";
+      no.className = "ask-go nahi";
+      no.textContent = t("nahi");
+      no.addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        formPriceOk = false;
+        clearAsk();
+        showToast(t("priceCancel"));
+        speak(t("priceCancel"));
+      });
+      var change = document.createElement("button");
+      change.type = "button";
+      change.className = "ask-go";
+      change.textContent = t("daamBadlo");
+      change.addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        focusCheckPriceField(data);
+      });
+      actions.appendChild(yes);
+      actions.appendChild(no);
+      actions.appendChild(change);
+      box.appendChild(actions);
+      try { box.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (error) {
+        try { box.scrollIntoView(true); } catch (err) {}
+      }
+      speak(text.textContent);
+      return;
+    }
     if (data && data.status === "not_enough_stock") {
       var button = document.createElement("button");
       button.type = "button";
@@ -2415,6 +3029,9 @@
       });
       box.appendChild(take);
     }
+    try { box.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (error) {
+      try { box.scrollIntoView(true); } catch (err) {}
+    }
   }
 
   function fieldInput(key, label, value, kind) {
@@ -2429,6 +3046,9 @@
       input.step = "any";
     }
     input.value = value == null ? "" : String(value);
+    if (key === "cp" || key === "sp" || key === "price" || key === "rate" || key === "cost") {
+      bindPriceEditClear(input);
+    }
     wrap.appendChild(input);
     return wrap;
   }
@@ -3416,6 +4036,11 @@
     return el ? el.value.trim() : "";
   }
 
+  function withPriceOk(body) {
+    if (formPriceOk) body.price_ok = true;
+    return body;
+  }
+
   function formBody(tab) {
     if (tab === "stock") {
       var item = { name: readText("name"), supplier: canonicalFrom(hub.supplierNames, readStockSupplier()) };
@@ -3423,7 +4048,7 @@
         var value = readNumber(key);
         if (value !== undefined) item[key] = value;
       });
-      return item;
+      return withPriceOk(item);
     }
     if (tab === "sales" || tab === "returns") {
       var body = { item: readText("item") };
@@ -3433,7 +4058,7 @@
       if (price !== undefined) body.price = price;
       if (tab === "sales") body.mode = readText("mode") || "cash";
       if (tab === "returns" && form && form.id) body.id = form.id;
-      return body;
+      return withPriceOk(body);
     }
     if (tab === "udhaar-gave") {
       var gave = { customer: canonicalCustomer(readGaveCustomer()), item: readText("item") };
@@ -3441,7 +4066,7 @@
       var gavePrice = readNumber("price");
       if (gaveQty !== undefined) gave.qty = gaveQty;
       if (gavePrice !== undefined) gave.price = gavePrice;
-      return gave;
+      return withPriceOk(gave);
     }
     if (tab === "udhaar-got") {
       var got = { customer: readText("customer") };
@@ -3463,7 +4088,7 @@
       if (buyQty !== undefined) purchase.qty = buyQty;
       if (buyCost !== undefined) purchase.cost = buyCost;
       if (buyRate !== undefined) purchase.rate = buyRate;
-      return purchase;
+      return withPriceOk(purchase);
     }
     if (tab === "payment") {
       var payment = { supplier: canonicalFrom(hub.supplierNames, readText("supplier")) };
@@ -3484,6 +4109,7 @@
   function closeForm() {
     form = null;
     saving = false;
+    formPriceOk = false;
     document.getElementById("sheet").hidden = true;
     document.getElementById("sheet-save").disabled = false;
     var total = document.getElementById("sheet-total");
@@ -3655,10 +4281,17 @@
     }
     var afterPost = function (data) {
       if (data.status === "saved") {
+        formPriceOk = false;
         done();
         onSaved(tab, data);
         return;
       }
+      if (data.status === "check_price") {
+        done();
+        showAsk(data);
+        return;
+      }
+      formPriceOk = false;
       done();
       showAsk(data);
     };
@@ -5252,4 +5885,7 @@
   renderAll();
   loadSummary();
   loadChat();
+  checkAi();
+  setInterval(checkAi, 15000);
+  warmTtsVoices();
 })();

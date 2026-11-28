@@ -74,8 +74,13 @@ def _unknown(field: str, name: str) -> dict:
 def _too_many_returns(name: str, sold, allowed, asked) -> dict:
     sold_n = _num(sold)
     allowed_n = _num(allowed)
-    if allowed_n == 0:
+    if sold_n == 0:
         question = f"{name} abhi tak becha hi nahi gaya, wapas nahi ho sakta."
+    elif allowed_n == 0:
+        question = (
+            f"{_fmt(sold_n)} {name} beche gaye the, "
+            f"saare pehle hi wapas ho chuke hain."
+        )
     else:
         have = _fmt(allowed_n)
         question = (
@@ -110,8 +115,15 @@ def _return_id(body: dict) -> int | None:
 
 
 def _return_room(conn, item_id: int, exclude_id: int | None):
-    sold = conn.execute(
+    sales = conn.execute(
         "SELECT COALESCE(SUM(qty), 0) AS qty FROM sales WHERE item_id = ?",
+        (item_id,),
+    ).fetchone()["qty"]
+    gave = conn.execute(
+        """
+        SELECT COALESCE(SUM(qty), 0) AS qty FROM udhaar
+        WHERE type = 'gave' AND item_id = ? AND qty IS NOT NULL
+        """,
         (item_id,),
     ).fetchone()["qty"]
     if exclude_id:
@@ -124,7 +136,7 @@ def _return_room(conn, item_id: int, exclude_id: int | None):
             "SELECT COALESCE(SUM(qty), 0) AS qty FROM returns WHERE item_id = ?",
             (item_id,),
         ).fetchone()["qty"]
-    sold_n = float(sold or 0)
+    sold_n = float(sales or 0) + float(gave or 0)
     allowed = float(sold_n) - float(returned or 0)
     if allowed < 0:
         allowed = 0
@@ -244,6 +256,97 @@ def _set_prices(conn, item_id: int, sp=None, cp=None):
     conn.execute(f"UPDATE items SET {', '.join(sets)} WHERE id = ?", params)
 
 
+def _accept_price_ok(body: dict) -> bool:
+    flag = body.get("price_ok") if isinstance(body, dict) else None
+    if flag is True or flag == 1:
+        return True
+    if isinstance(flag, str) and flag.strip().lower() in ("true", "1", "yes", "haan"):
+        return True
+    return False
+
+
+def _price_set(value) -> bool:
+    if value is None:
+        return False
+    try:
+        return float(value) > 0
+    except (TypeError, ValueError):
+        return False
+
+
+def _guard_price_change(item_name, old_cp, old_sp, new_cp=None, new_sp=None, set_cp=False, set_sp=False):
+    """Block odd cp/sp changes unless price_ok is set. Returns check_price dict or None."""
+    touch_cp = bool(set_cp and new_cp is not None and _different(old_cp, new_cp))
+    touch_sp = bool(set_sp and new_sp is not None and _different(old_sp, new_sp))
+    if not touch_cp and not touch_sp:
+        return None
+
+    eff_cp = money(new_cp) if touch_cp else (money(old_cp) if _price_set(old_cp) else None)
+    eff_sp = money(new_sp) if touch_sp else (money(old_sp) if _price_set(old_sp) else None)
+
+    if touch_cp and eff_sp is not None and float(new_cp) > float(eff_sp) + 1e-9:
+        return _check_price_result(
+            item_name, "cp", old_cp, new_cp, reason="cp_above_sp", other_sp=eff_sp,
+        )
+    if touch_sp and eff_cp is not None and float(new_sp) < float(eff_cp) - 1e-9:
+        return _check_price_result(
+            item_name, "sp", old_sp, new_sp, reason="sp_below_cp", other_cp=eff_cp,
+        )
+    if touch_cp and _price_set(old_cp):
+        old = float(old_cp)
+        fresh = float(new_cp)
+        if fresh > old * 2 + 1e-9 or fresh < old / 2 - 1e-9:
+            return _check_price_result(item_name, "cp", old_cp, new_cp, reason="jump")
+    if touch_sp and _price_set(old_sp):
+        old = float(old_sp)
+        fresh = float(new_sp)
+        if fresh > old * 2 + 1e-9 or fresh < old / 2 - 1e-9:
+            return _check_price_result(item_name, "sp", old_sp, new_sp, reason="jump")
+    return None
+
+
+def _check_price_result(item_name, field, old_value, new_value, reason, other_cp=None, other_sp=None):
+    name = item_name or "Saaman"
+    new_n = _num(new_value)
+    old_n = _num(old_value) if old_value is not None and _price_set(old_value) else None
+    if reason == "cp_above_sp":
+        sp_n = _num(other_sp)
+        if old_n is not None:
+            message = (
+                f"{name} ka kharid daam ₹{old_n} se ₹{new_n} ho jayega, "
+                f"aur bechne ka daam ₹{sp_n} hai. Sahi hai?"
+            )
+        else:
+            message = (
+                f"{name} ka kharid daam ₹{new_n} ho jayega, "
+                f"aur bechne ka daam ₹{sp_n} hai. Sahi hai?"
+            )
+    elif reason == "sp_below_cp":
+        cp_n = _num(other_cp)
+        if old_n is not None:
+            message = (
+                f"{name} ka bechne ka daam ₹{old_n} se ₹{new_n} ho jayega, "
+                f"aur kharid daam ₹{cp_n} hai. Sahi hai?"
+            )
+        else:
+            message = (
+                f"{name} ka bechne ka daam ₹{new_n} ho jayega, "
+                f"aur kharid daam ₹{cp_n} hai. Sahi hai?"
+            )
+    else:
+        kind = "kharid daam" if field == "cp" else "bechne ka daam"
+        message = f"{name} ka {kind} ₹{old_n} se ₹{new_n} ho jayega. Sahi hai?"
+    return {
+        "status": "check_price",
+        "item": name,
+        "field": field,
+        "old": old_n,
+        "new": new_n,
+        "message": message,
+        "question": message,
+    }
+
+
 def _paid(body: dict):
     if not _provided(body, "paid") or not isinstance(body.get("paid"), str):
         return None
@@ -275,6 +378,14 @@ def save_sale(conn, body) -> dict:
         return problem
     if _short(item["qty"], qty):
         return _not_enough(item["name"], item["qty"], qty)
+    if not _accept_price_ok(body):
+        problem = _guard_price_change(
+            item["name"], item["cp"], item["sp"],
+            new_cp=cp if set_cp else None, new_sp=unit if set_sp else None,
+            set_cp=set_cp, set_sp=set_sp,
+        )
+        if problem:
+            return problem
 
     _set_prices(conn, item["id"], sp=unit if set_sp else None, cp=cp if set_cp else None)
     change = _apply_stock(conn, item["id"], item["name"], item["qty"], -qty)
@@ -316,6 +427,14 @@ def save_udhaar_gave(conn, body) -> dict:
         return problem
     if _short(item["qty"], qty):
         return _not_enough(item["name"], item["qty"], qty)
+    if not _accept_price_ok(body):
+        problem = _guard_price_change(
+            item["name"], item["cp"], item["sp"],
+            new_cp=cp if set_cp else None, new_sp=unit if set_sp else None,
+            set_cp=set_cp, set_sp=set_sp,
+        )
+        if problem:
+            return problem
 
     customer = _find(conn, "customers", customer_name)
     if customer is None:
@@ -501,6 +620,12 @@ def save_purchase(conn, body) -> dict:
         supplier_name = supplier["name"]
 
     if item is None:
+        if not _accept_price_ok(body):
+            problem = _guard_price_change(
+                item_name, None, None, new_cp=unit_cp, new_sp=None, set_cp=True, set_sp=False,
+            )
+            if problem:
+                return problem
         cur = conn.execute(
             "INSERT INTO items (name, qty, supplier_id) VALUES (?, 0, ?)",
             (item_name, supplier_id),
@@ -509,6 +634,13 @@ def save_purchase(conn, body) -> dict:
         before = 0
         stored_name = item_name
     else:
+        if not _accept_price_ok(body):
+            problem = _guard_price_change(
+                item["name"], item["cp"], item["sp"],
+                new_cp=unit_cp, new_sp=None, set_cp=True, set_sp=False,
+            )
+            if problem:
+                return problem
         item_id = item["id"]
         before = item["qty"]
         stored_name = item["name"]
@@ -643,17 +775,35 @@ def save_return(conn, body) -> dict:
     sold, allowed = _return_room(conn, item["id"], _return_id(body))
     if qty > allowed + 1e-9:
         return _too_many_returns(item["name"], sold, allowed, qty)
-    unit, set_sp, problem = _selling_price(body, item)
-    if problem:
-        return problem
-    cp, set_cp, problem = _cost_price(body, item)
-    if problem:
-        return problem
 
-    _set_prices(conn, item["id"], sp=unit if set_sp else None, cp=cp if set_cp else None)
+    prior = _prior_sale_for_return(conn, item["id"])
+    refund = None
+    if _provided(body, "amount"):
+        refund = _positive(body.get("amount"))
+        if refund is None:
+            return _ask("amount", f"{item['name']} wapas pe kitne rupaye dena hai?")
+    elif _provided(body, "total"):
+        refund = _positive(body.get("total"))
+        if refund is None:
+            return _ask("amount", f"{item['name']} wapas pe kitne rupaye dena hai?")
+
+    if refund is not None:
+        amount = money(refund)
+    elif prior is not None:
+        amount = money(prior["unit_price"] * qty)
+    elif item["sp"] is not None and float(item["sp"]) > 0:
+        amount = money(float(item["sp"]) * qty)
+    else:
+        return _ask("amount", f"{item['name']} wapas pe kitne rupaye dena hai?")
+
+    if prior is not None:
+        cost = money(prior["unit_cost"] * qty)
+    elif item["cp"] is not None and float(item["cp"]) > 0:
+        cost = money(float(item["cp"]) * qty)
+    else:
+        cost = money(0)
+
     change = _apply_stock(conn, item["id"], item["name"], item["qty"], qty)
-    amount = money(unit * qty)
-    cost = money(cp * qty)
     cur = conn.execute(
         """
         INSERT INTO returns (item_id, qty, amount, cost, note, created_at)
@@ -667,6 +817,43 @@ def save_return(conn, body) -> dict:
         f"{_fmt(qty)} {item['name']} wapas aaya, {_fmt(amount)} rupaye.",
         [change],
     )
+
+
+def _prior_sale_for_return(conn, item_id: int):
+    """Most recent sale of this item, else most recent udhaar gave. Unit price and cost."""
+    sale = conn.execute(
+        """
+        SELECT qty, amount, cp_at_sale
+        FROM sales
+        WHERE item_id = ? AND qty > 0
+        ORDER BY created_at DESC, id DESC
+        LIMIT 1
+        """,
+        (item_id,),
+    ).fetchone()
+    if sale is not None:
+        qty = float(sale["qty"])
+        return {
+            "unit_price": float(sale["amount"]) / qty,
+            "unit_cost": float(sale["cp_at_sale"] or 0),
+        }
+    gave = conn.execute(
+        """
+        SELECT qty, amount, cost
+        FROM udhaar
+        WHERE type = 'gave' AND item_id = ? AND qty IS NOT NULL AND qty > 0
+        ORDER BY created_at DESC, id DESC
+        LIMIT 1
+        """,
+        (item_id,),
+    ).fetchone()
+    if gave is None:
+        return None
+    qty = float(gave["qty"])
+    return {
+        "unit_price": float(gave["amount"]) / qty,
+        "unit_cost": float(gave["cost"] or 0) / qty,
+    }
 
 
 def _delete_sale(conn, row_id: int):
@@ -931,6 +1118,15 @@ def create_item(conn, body) -> dict:
         if sent:
             values[key] = number
 
+    if not _accept_price_ok(body):
+        problem = _guard_price_change(
+            name, None, None,
+            new_cp=values["cp"], new_sp=values["sp"],
+            set_cp=values["cp"] is not None, set_sp=values["sp"] is not None,
+        )
+        if problem:
+            return problem
+
     supplier_id, _sent_supplier = _link_supplier(conn, body)
     cur = conn.execute(
         """
@@ -970,6 +1166,15 @@ def update_item(conn, item_id: int, body):
             return problem
         if sent:
             updates[key] = number
+
+    if not _accept_price_ok(body):
+        problem = _guard_price_change(
+            new_name, item["cp"], item["sp"],
+            new_cp=updates.get("cp"), new_sp=updates.get("sp"),
+            set_cp="cp" in updates, set_sp="sp" in updates,
+        )
+        if problem:
+            return problem
 
     changes = []
     if new_name != item["name"]:

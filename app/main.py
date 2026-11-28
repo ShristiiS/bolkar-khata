@@ -29,7 +29,7 @@ from app.calc import (
     udhaar_entries,
 )
 from app.db import get_conn, init_db, now_ist, seed_if_empty
-from app.understand import understand
+from app.understand import local_ai_status, ovh_ai_status, understand
 from app.ledger import (
     create_item,
     delete_ledger,
@@ -67,12 +67,6 @@ app = FastAPI(title="Bolkar Khata", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
 
-def ai_key_status() -> str:
-    if os.environ.get("OPENAI_API_KEY", "").strip():
-        return "set"
-    return "not set"
-
-
 @app.get("/")
 def index():
     return FileResponse(INDEX_FILE)
@@ -80,7 +74,22 @@ def index():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "app": "Bolkar Khata", "ai_key": ai_key_status()}
+    try:
+        local_ai, local_model = local_ai_status()
+    except Exception:
+        local_ai, local_model = "off", os.environ.get("LOCAL_MODEL", "").strip() or "qwen3:1.7b"
+    try:
+        ovh_ai = ovh_ai_status()
+    except Exception:
+        ovh_ai = "off"
+    return {
+        "status": "ok",
+        "app": "Bolkar Khata",
+        "free_ai": "on",
+        "ovh_ai": ovh_ai,
+        "local_ai": local_ai,
+        "local_model": local_model,
+    }
 
 
 def _stamp() -> str:
