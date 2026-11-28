@@ -48,6 +48,14 @@ def init_db() -> None:
                 "ALTER TABLE supplier_payments ADD COLUMN against_id INTEGER REFERENCES purchases(id)"
             )
             changed = True
+        item_columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(items)")
+        }
+        if "supplier_id" not in item_columns:
+            conn.execute(
+                "ALTER TABLE items ADD COLUMN supplier_id INTEGER REFERENCES suppliers(id)"
+            )
+            changed = True
         if changed:
             conn.commit()
     finally:

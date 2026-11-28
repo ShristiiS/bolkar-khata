@@ -39,6 +39,7 @@
       nahi: "Nahi",
       pakka: "Pakka hatana hai?",
       bechna: "Haan, N bechna hai",
+      wapasLo: "Haan, N wapas lo",
       naya: "NAYA",
       naam: "Saaman ka naam",
       kharidEk: "Kharid daam (₹ ek ka)",
@@ -50,7 +51,21 @@
       kharchaKya: "Kis cheez ka kharcha",
       rakamRupee: "Rakam (₹)",
       micHint: "Mic dabaiye aur boliye",
+      micOn: "Sun raha hoon… boliye",
       micSoon: "Mic jaldi aa raha hai",
+      noVoice: "Is browser mein awaaz nahi chalti. Chrome use kariye ya neeche likhiye.",
+      micDenied: "Mic ki permission dijiye (address bar mein mic icon)",
+      typePh: "Ya yahan likhiye…",
+      bhejo: "Bhejo",
+      suna: "Suna",
+      nextStep: "Hisaab agle step mein judega",
+      heardNone: "Kuch suna nahi, phir se boliye",
+      playClip: "Clip suno",
+      youSaid: "Aapne kaha:",
+      listenNow: "Sun raha hoon…",
+      dekho: "Dekho ›",
+      rukiye: "Rukiye",
+      stockWord: "stock",
       namaste: "Namaste! Mic dabaiye aur waise hi boliye jaise dukaan pe bolte ho. Main sab hisaab khud likh dunga.",
       empty: "Aaj koi entry nahi. Mic se boliye ya + Nayi entry dabaiye.",
       later: "Ye screen agle step mein banegi",
@@ -76,6 +91,7 @@
       status: "Status",
       customer: "Customer",
       supplier: "Supplier",
+      supplierOpt: "Supplier chuniye (zaroori nahi)",
       daam: "Daam",
       customersHead: "Customers",
       suppliersHead: "Suppliers",
@@ -257,6 +273,7 @@
       nahi: "नहीं",
       pakka: "पक्का हटाना है?",
       bechna: "हाँ, N बेचना है",
+      wapasLo: "हाँ, N वापस लो",
       naya: "नया",
       naam: "सामान का नाम",
       kharidEk: "खरीद दाम (₹ एक का)",
@@ -268,7 +285,21 @@
       kharchaKya: "किस चीज़ का खर्चा",
       rakamRupee: "रकम (₹)",
       micHint: "माइक दबाइए और बोलिए",
+      micOn: "सुन रहा हूँ… बोलिए",
       micSoon: "माइक जल्दी आ रहा है",
+      noVoice: "इस ब्राउज़र में आवाज़ नहीं चलती। क्रोम इस्तेमाल करिए या नीचे लिखिए।",
+      micDenied: "माइक की अनुमति दीजिए (एड्रेस बार में माइक आइकन)",
+      typePh: "या यहाँ लिखिए…",
+      bhejo: "भेजो",
+      suna: "सुना",
+      nextStep: "हिसाब अगले स्टेप में जुड़ेगा",
+      heardNone: "कुछ सुना नहीं, फिर से बोलिए",
+      playClip: "क्लिप सुनो",
+      youSaid: "आपने कहा:",
+      listenNow: "सुन रहा हूँ…",
+      dekho: "देखो ›",
+      rukiye: "रुकिए",
+      stockWord: "स्टॉक",
       namaste: "नमस्ते! माइक दबाइए और वैसे ही बोलिए जैसे दुकान पे बोलते हो। मैं सब हिसाब खुद लिख दूंगा।",
       empty: "आज कोई एंट्री नहीं। माइक से बोलिए या + नई एंट्री दबाइए।",
       later: "ये स्क्रीन अगले स्टेप में बनेगी",
@@ -294,6 +325,7 @@
       status: "स्थिति",
       customer: "ग्राहक",
       supplier: "सप्लायर",
+      supplierOpt: "सप्लायर चुनिए (ज़रूरी नहीं)",
       daam: "दाम",
       customersHead: "ग्राहक",
       suppliersHead: "सप्लायर",
@@ -466,36 +498,868 @@
   var toastKey = null;
   var loadToken = 0;
 
-  var messages = [
-    { id: "w0", kind: "answer", key: "namaste" }
-  ];
+  var chatLog = [];
+  var liveUtterance = null;
+  var listening = false;
+  var recognition = null;
+  var mediaRecorder = null;
+  var recordStream = null;
+  var recordChunks = [];
+  var recordMime = "";
+  var recordSettled = null;
+  var settleRecord = null;
+  var listenGen = 0;
+  var chatEpoch = 0;
+  var savesInFlight = 0;
+  var chatReload = false;
+  var clipAudio = null;
+  var pendingContext = null;
+  var pendingQuestion = "";
+  var followGen = 0;
+  var autoListen = false;
+  var listenTab = "bolo";
+  var stripState = null;
+  var stripTimer = null;
+  var highlights = [];
+  var scrollFresh = false;
+  var openOnEntries = null;
 
   var speakerSvg = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7"></path></svg>';
 
+  function sunaLine(text) {
+    return t("suna") + ': "' + text + '"';
+  }
+
+  function speakButton(text) {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "speak";
+    button.setAttribute("aria-label", t("speakAgain"));
+    button.innerHTML = speakerSvg;
+    button.addEventListener("click", function () { speak(text); });
+    return button;
+  }
+
+  function appendAnswer(list, msg) {
+    var spoken = msg.key ? t(msg.key) : msg.text;
+    var bubble = document.createElement("div");
+    bubble.className = "bubble answer";
+    var col = document.createElement("div");
+    col.className = "bubble-col";
+    var text = document.createElement("span");
+    text.className = "bubble-text";
+    text.textContent = spoken;
+    col.appendChild(text);
+    if (msg.chips && msg.chips.length) {
+      var chips = document.createElement("div");
+      chips.className = "chips";
+      msg.chips.forEach(function (chip) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.textContent = chipLabel(chip.change);
+        button.addEventListener("click", function () {
+          openVoiceTab(changeTab(chip.change, chip.table));
+        });
+        chips.appendChild(button);
+      });
+      col.appendChild(chips);
+    }
+    if (msg.pending && choiceButtons(msg.status, msg.allowed)) {
+      col.appendChild(answerButtons(choiceButtons(msg.status, msg.allowed)));
+    } else if (msg.pending && msg.status === "ask") {
+      var stop = document.createElement("div");
+      stop.className = "bubble-actions";
+      stop.appendChild(stopButton());
+      col.appendChild(stop);
+    }
+    bubble.appendChild(col);
+    bubble.appendChild(speakButton(spoken));
+    list.appendChild(bubble);
+  }
+
+  function appendSuna(list, text) {
+    var line = sunaLine(text);
+    var bubble = document.createElement("div");
+    bubble.className = "bubble answer suna";
+    var col = document.createElement("div");
+    col.className = "bubble-col";
+    var main = document.createElement("span");
+    main.className = "bubble-text";
+    main.textContent = line;
+    var note = document.createElement("span");
+    note.className = "bubble-note";
+    note.textContent = t("nextStep");
+    col.appendChild(main);
+    col.appendChild(note);
+    bubble.appendChild(col);
+    bubble.appendChild(speakButton(line));
+    list.appendChild(bubble);
+  }
+
+  function playClip(id) {
+    try {
+      if (clipAudio) {
+        clipAudio.pause();
+        clipAudio = null;
+      }
+      clipAudio = new Audio("/api/entries/" + id + "/clip");
+      var playing = clipAudio.play();
+      if (playing && playing.catch) playing.catch(function () { showToast(null, "server"); });
+    } catch (error) {
+      showToast(null, "server");
+    }
+  }
+
+  function appendMe(list, msg) {
+    var bubble = document.createElement("div");
+    bubble.className = "bubble me";
+    var line = document.createElement("div");
+    line.className = "me-text";
+    var solid = msg.text || "";
+    if (solid) line.appendChild(document.createTextNode(solid));
+    if (msg.interim) {
+      if (solid) line.appendChild(document.createTextNode(" "));
+      var soft = document.createElement("span");
+      soft.className = "me-interim";
+      soft.textContent = msg.interim;
+      line.appendChild(soft);
+    }
+    bubble.appendChild(line);
+    if (msg.hasClip && msg.entryId) {
+      var play = document.createElement("button");
+      play.type = "button";
+      play.className = "clip-play";
+      play.textContent = "▶";
+      play.setAttribute("aria-label", t("playClip"));
+      play.addEventListener("click", function () { playClip(msg.entryId); });
+      bubble.appendChild(play);
+    }
+    list.appendChild(bubble);
+  }
+
   function renderMessages() {
     var list = document.getElementById("chat-list");
+    if (!list) return;
     list.textContent = "";
-    messages.forEach(function (msg) {
-      if (msg.kind !== "answer") return;
-      var bubble = document.createElement("div");
-      bubble.className = "bubble answer";
-      var text = document.createElement("span");
-      text.className = "bubble-text";
-      text.textContent = msg.key ? t(msg.key) : msg.text;
-      var button = document.createElement("button");
-      button.type = "button";
-      button.className = "speak";
-      button.setAttribute("aria-label", t("speakAgain"));
-      button.innerHTML = speakerSvg;
-      button.addEventListener("click", function () {
-        speak(msg.key ? t(msg.key) : msg.text);
-      });
-      bubble.appendChild(text);
-      bubble.appendChild(button);
-      list.appendChild(bubble);
+    appendAnswer(list, { key: "namaste" });
+    chatLog.forEach(function (msg) {
+      if (msg.kind === "me") appendMe(list, msg);
+      else if (msg.kind === "suna") appendSuna(list, msg.text);
+      else appendAnswer(list, msg);
     });
+    if (liveUtterance) {
+      appendMe(list, {
+        text: liveUtterance.final || "",
+        interim: liveUtterance.interim || ""
+      });
+    }
     var chat = document.getElementById("chat");
     chat.scrollTop = chat.scrollHeight;
+  }
+
+  function replyFor(entryId) {
+    for (var i = 0; i < chatLog.length; i++) {
+      var msg = chatLog[i];
+      if (msg.kind === "answer" && msg.entryId === entryId) return msg;
+    }
+    return null;
+  }
+
+  function applyEntries(rows) {
+    var saved = [];
+    var seen = {};
+    var ordered = (rows || []).slice().reverse();
+    ordered.forEach(function (row) {
+      seen[row.id] = true;
+      saved.push({
+        kind: "me",
+        text: row.transcript || "",
+        entryId: row.id,
+        hasClip: !!row.has_clip
+      });
+      var reply = replyFor(row.id);
+      if (reply) saved.push(reply);
+    });
+    chatLog.forEach(function (msg) {
+      if (msg.kind === "suna") return;
+      if (msg.entryId && seen[msg.entryId]) return;
+      if (msg.kind === "me" || msg.kind === "answer") saved.push(msg);
+    });
+    chatLog = saved;
+  }
+
+  function loadChat() {
+    if (savesInFlight > 0) {
+      chatReload = true;
+      return;
+    }
+    var epoch = ++chatEpoch;
+    fetchJson("/api/entries?limit=50").then(function (result) {
+      if (epoch !== chatEpoch) return;
+      if (!result.ok || !result.data) return;
+      applyEntries(result.data.entries || []);
+      renderMessages();
+    }).catch(function () {});
+  }
+
+  function paintMic() {
+    ["mic", "float-mic"].forEach(function (id) {
+      var button = document.getElementById(id);
+      if (!button) return;
+      button.classList.toggle("listening", listening);
+      button.setAttribute("aria-label", listening ? t("micOn") : t("micHint"));
+    });
+    var hint = document.getElementById("mic-hint");
+    if (hint) hint.textContent = listening ? t("micOn") : t("micHint");
+    paintStrip();
+  }
+
+  function stopTracks() {
+    if (!recordStream) return;
+    recordStream.getTracks().forEach(function (track) { track.stop(); });
+    recordStream = null;
+  }
+
+  function clipMime() {
+    var types = ["audio/webm", "audio/ogg", "audio/mp4"];
+    if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return "";
+    for (var i = 0; i < types.length; i++) {
+      if (MediaRecorder.isTypeSupported(types[i])) return types[i];
+    }
+    return "";
+  }
+
+  function beginRecorder(gen) {
+    recordChunks = [];
+    recordMime = "";
+    mediaRecorder = null;
+    recordSettled = new Promise(function (resolve) { settleRecord = resolve; });
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      settleRecord();
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      if (gen !== listenGen || !listening) {
+        stream.getTracks().forEach(function (track) { track.stop(); });
+        settleRecord();
+        return;
+      }
+      recordStream = stream;
+      try {
+        recordMime = clipMime();
+        mediaRecorder = recordMime
+          ? new MediaRecorder(stream, { mimeType: recordMime })
+          : new MediaRecorder(stream);
+      } catch (error) {
+        stopTracks();
+        mediaRecorder = null;
+        settleRecord();
+        return;
+      }
+      mediaRecorder.addEventListener("dataavailable", function (event) {
+        if (event.data && event.data.size) recordChunks.push(event.data);
+      });
+      mediaRecorder.start();
+      settleRecord();
+    }).catch(function (error) {
+      var denied = error && (error.name === "NotAllowedError" || error.name === "PermissionDeniedError" || error.name === "SecurityError");
+      if (denied) abortListen(gen, true);
+      if (settleRecord) settleRecord();
+    });
+  }
+
+  function finishRecorder() {
+    var settled = recordSettled || Promise.resolve();
+    return settled.then(function () {
+      return new Promise(function (resolve) {
+        if (!mediaRecorder || mediaRecorder.state === "inactive") {
+          stopTracks();
+          mediaRecorder = null;
+          resolve(null);
+          return;
+        }
+        mediaRecorder.addEventListener("stop", function () {
+          var type = (recordMime || mediaRecorder.mimeType || "audio/webm").split(";")[0];
+          var blob = recordChunks.length ? new Blob(recordChunks, { type: type }) : null;
+          stopTracks();
+          mediaRecorder = null;
+          resolve(blob && blob.size ? blob : null);
+        });
+        try {
+          mediaRecorder.stop();
+        } catch (error) {
+          stopTracks();
+          mediaRecorder = null;
+          resolve(null);
+        }
+      });
+    });
+  }
+
+  function putClip(id, blob) {
+    var type = (blob.type || "audio/webm").split(";")[0];
+    if (type !== "audio/webm" && type !== "audio/ogg" && type !== "audio/mp4") type = "audio/webm";
+    return fetch("/api/entries/" + id + "/clip", {
+      method: "PUT",
+      headers: { "Content-Type": type },
+      body: blob
+    }).then(function (response) {
+      return response.ok;
+    }, function () {
+      return false;
+    });
+  }
+
+  function rememberHeard(text, entryId, hasClip) {
+    chatLog.push({ kind: "me", text: text, entryId: entryId, hasClip: !!hasClip });
+    liveUtterance = null;
+    renderMessages();
+  }
+
+  function submitHeard(text, blob, tab) {
+    var clean = String(text || "").trim();
+    if (!clean || savesInFlight > 0) return;
+    var context = pendingContext;
+    var useTab = tab || voiceTab();
+    savesInFlight += 1;
+    liveUtterance = { final: clean, interim: "" };
+    renderMessages();
+    paintStrip();
+    sendJson("/api/entries", "POST", { transcript: clean, lang: "hi-IN" }).then(function (result) {
+      if (!result.ok || !result.data || result.data.id == null) return { id: null, hasClip: false };
+      var id = result.data.id;
+      if (!blob || !blob.size) return { id: id, hasClip: false };
+      return putClip(id, blob).then(function (ok) {
+        return { id: id, hasClip: ok };
+      });
+    }).then(function (saved) {
+      var entryId = saved ? saved.id : null;
+      rememberHeard(clean, entryId, saved && saved.hasClip);
+      return askVoice(clean, useTab, entryId, context);
+    }).catch(function () {
+      showToast(null, "server");
+      liveUtterance = null;
+      renderMessages();
+    }).then(function () {
+      savesInFlight -= 1;
+      if (savesInFlight < 0) savesInFlight = 0;
+      if (savesInFlight === 0 && chatReload) {
+        chatReload = false;
+        loadChat();
+      }
+    });
+  }
+
+  function heardText() {
+    if (!liveUtterance) return "";
+    var finalText = String(liveUtterance.final || "").trim();
+    var interim = String(liveUtterance.interim || "").trim();
+    if (finalText && interim) return (finalText + " " + interim).trim();
+    return finalText || interim;
+  }
+
+  function abortListen(gen, denied) {
+    if (gen !== listenGen) return;
+    listenGen += 1;
+    if (denied) showToast(null, "micDenied");
+    listening = false;
+    liveUtterance = null;
+    paintMic();
+    renderMessages();
+    if (recognition) {
+      try { recognition.onend = null; recognition.stop(); } catch (error) {}
+      recognition = null;
+    }
+    finishRecorder();
+  }
+
+  function onRecognitionEnd(gen) {
+    if (gen !== listenGen) return;
+    listening = false;
+    paintMic();
+    var text = heardText();
+    recognition = null;
+    finishRecorder().then(function (blob) {
+      if (gen !== listenGen) return;
+      liveUtterance = null;
+      if (!text) {
+        chatLog.push({ kind: "answer", key: "heardNone" });
+        renderMessages();
+        paintStrip();
+        return;
+      }
+      submitHeard(text, blob, listenTab);
+    });
+  }
+
+  function startMic() {
+    var Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Rec) {
+      showToast(null, "noVoice");
+      listening = false;
+      paintMic();
+      return;
+    }
+    autoListen = false;
+    followGen += 1;
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (error) {}
+    listenTab = voiceTab();
+    var gen = ++listenGen;
+    listening = true;
+    liveUtterance = { final: "", interim: "" };
+    paintMic();
+    renderMessages();
+    beginRecorder(gen);
+    var rec = new Rec();
+    rec.lang = "hi-IN";
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.onresult = function (event) {
+      if (gen !== listenGen) return;
+      var finalText = "";
+      var interim = "";
+      var results = event.results || [];
+      for (var i = 0; i < results.length; i++) {
+        var piece = results[i][0] ? results[i][0].transcript : "";
+        if (results[i].isFinal) finalText += piece;
+        else interim += piece;
+      }
+      liveUtterance = { final: finalText, interim: interim };
+      renderMessages();
+      paintStrip();
+    };
+    rec.onerror = function (event) {
+      if (gen !== listenGen) return;
+      var reason = event && event.error;
+      if (reason === "not-allowed" || reason === "service-not-allowed") abortListen(gen, true);
+    };
+    rec.onend = function () { onRecognitionEnd(gen); };
+    recognition = rec;
+    try {
+      rec.start();
+    } catch (error) {
+      showToast(null, "noVoice");
+      abortListen(gen);
+    }
+  }
+
+  function stopMic() {
+    if (recognition) {
+      try { recognition.stop(); } catch (error) { onRecognitionEnd(listenGen); }
+      return;
+    }
+    onRecognitionEnd(listenGen);
+  }
+
+  function onHomeMic() {
+    if (listening) stopMic();
+    else startMic();
+  }
+
+  function onFloatMic() {
+    if (listening) stopMic();
+    else startMic();
+  }
+
+  function dropListen() {
+    listenGen += 1;
+    listening = false;
+    liveUtterance = null;
+    paintMic();
+    renderMessages();
+    if (recognition) {
+      try { recognition.onend = null; recognition.stop(); } catch (error) {}
+      recognition = null;
+    }
+    finishRecorder();
+  }
+
+  function sendTyped(event) {
+    if (event) event.preventDefault();
+    var box = document.getElementById("type-box");
+    var text = box ? box.value.trim() : "";
+    if (!text) return;
+    box.value = "";
+    followGen += 1;
+    autoListen = false;
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (error) {}
+    if (listening) dropListen();
+    submitHeard(text, null, voiceTab());
+  }
+
+  function voiceTab() {
+    return currentTab === "home" ? "bolo" : currentTab;
+  }
+
+  function tableTab(table) {
+    if (table === "items") return "stock";
+    if (table === "sales") return "sales";
+    if (table === "returns") return "returns";
+    if (table === "expenses") return "expenses";
+    if (table === "udhaar") return "udhaar";
+    if (table === "purchases" || table === "supplier_payments") return "purchases";
+    return "";
+  }
+
+  function shortName(name) {
+    var text = String(name || "").replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
+    var parts = text.split(" ");
+    var size = { kg: 1, g: 1, gm: 1, ml: 1, l: 1, ltr: 1, litre: 1, liter: 1, pack: 1, pkt: 1 };
+    while (parts.length > 1) {
+      var last = parts[parts.length - 1].toLowerCase();
+      if (size[last] || /\d/.test(last)) parts.pop();
+      else break;
+    }
+    return parts.join(" ") || text;
+  }
+
+  function chipLabel(change) {
+    var name = shortName(change.name || "");
+    var what = change.what;
+    var from = change.from == null || change.from === "" ? "" : String(change.from);
+    var to = change.to == null || change.to === "" ? "" : String(change.to);
+    if (what === "stock" || what === "qty") {
+      return (name + " " + t("stockWord") + " " + plainNum(change.from) + " → " + plainNum(change.to)).trim();
+    }
+    if (what === "sp" || what === "cp") {
+      var word = what === "sp" ? t("daam") : t("kharid");
+      return (name + " " + word + " " + inr(change.from) + " → " + inr(change.to)).trim();
+    }
+    if (what === "supplier") {
+      return (name + " " + t("supplier") + " " + (from || "—") + " → " + (to || "—")).trim();
+    }
+    if (from || to) return (name + " " + from + " → " + to).trim();
+    return name;
+  }
+
+  function changeTab(change, table) {
+    var what = change && change.what;
+    if (what === "stock" || what === "qty" || what === "cp" || what === "sp" || what === "low_alert" || what === "name" || what === "supplier") return "stock";
+    if (what === "udhaar") return "udhaar";
+    if (what === "kharid") return "purchases";
+    return tableTab(table) || "stock";
+  }
+
+  function chipsFor(entries) {
+    var chips = [];
+    (entries || []).forEach(function (entry) {
+      (entry.changes || []).forEach(function (change) {
+        if (!change || !change.what) return;
+        chips.push({ change: change, table: entry.table });
+      });
+    });
+    return chips;
+  }
+
+  function paintTypePlaceholder() {
+    var typeBox = document.getElementById("type-box");
+    if (!typeBox) return;
+    var text = pendingQuestion || t("typePh");
+    typeBox.placeholder = text;
+    typeBox.setAttribute("aria-label", text);
+  }
+
+  function clearPending() {
+    pendingContext = null;
+    pendingQuestion = "";
+    autoListen = false;
+    followGen += 1;
+    chatLog.forEach(function (msg) {
+      if (msg.kind === "answer") msg.pending = false;
+    });
+    paintTypePlaceholder();
+  }
+
+  function stopQuestion() {
+    clearPending();
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (error) {}
+    if (listening) dropListen();
+    hideStrip();
+    renderMessages();
+  }
+
+  function answerQuestion(text) {
+    followGen += 1;
+    autoListen = false;
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (error) {}
+    if (listening) dropListen();
+    submitHeard(text, null, voiceTab());
+  }
+
+  function stopButton() {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "strip-btn";
+    button.textContent = t("rukiye");
+    button.addEventListener("click", function (event) {
+      event.stopPropagation();
+      stopQuestion();
+    });
+    return button;
+  }
+
+  function choiceButtons(status, allowed) {
+    if (status === "not_enough_stock") return "both";
+    if (status !== "too_many_returns") return "";
+    return Number(allowed) > 0 ? "both" : "nahi";
+  }
+
+  function answerButtons(mode) {
+    var row = document.createElement("div");
+    row.className = "bubble-actions";
+    var words = mode === "nahi" ? ["nahi"] : ["haan", "nahi"];
+    words.forEach(function (word) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = word === "haan" ? "haan" : "nahi";
+      button.textContent = t(word);
+      button.addEventListener("click", function (event) {
+        event.stopPropagation();
+        answerQuestion(word);
+      });
+      row.appendChild(button);
+    });
+    return row;
+  }
+
+  function hideStrip() {
+    clearTimeout(stripTimer);
+    stripTimer = null;
+    stripState = null;
+    var el = document.getElementById("voice-strip");
+    var app = document.querySelector(".app");
+    if (app) app.classList.remove("voice-open");
+    if (!el) return;
+    el.classList.remove("show");
+    el.hidden = true;
+    el.textContent = "";
+  }
+
+  function showStripEl() {
+    var el = document.getElementById("voice-strip");
+    var app = document.querySelector(".app");
+    if (!el) return null;
+    el.hidden = false;
+    if (app) app.classList.add("voice-open");
+    requestAnimationFrame(function () { el.classList.add("show"); });
+    return el;
+  }
+
+  function armStripHide() {
+    clearTimeout(stripTimer);
+    if (!stripState || stripState.pending || listening) return;
+    stripTimer = setTimeout(hideStrip, 6000);
+  }
+
+  function paintStrip() {
+    var el = document.getElementById("voice-strip");
+    if (!el) return;
+    if (currentTab === "home") {
+      el.classList.remove("show");
+      el.hidden = true;
+      var homeApp = document.querySelector(".app");
+      if (homeApp) homeApp.classList.remove("voice-open");
+      return;
+    }
+    if (listening) {
+      clearTimeout(stripTimer);
+      var live = showStripEl();
+      if (!live) return;
+      live.textContent = "";
+      var row = document.createElement("div");
+      row.className = "strip-live";
+      var dot = document.createElement("span");
+      dot.className = "strip-dot";
+      var words = document.createElement("span");
+      var heard = heardText();
+      words.textContent = heard ? heard + " " + t("listenNow") : t("listenNow");
+      row.appendChild(dot);
+      row.appendChild(words);
+      live.appendChild(row);
+      return;
+    }
+    if (!stripState) {
+      hideStrip();
+      return;
+    }
+    var box = showStripEl();
+    if (!box) return;
+    box.textContent = "";
+    var said = document.createElement("div");
+    said.className = "strip-said";
+    said.textContent = t("youSaid") + " " + (stripState.said || "");
+    var reply = document.createElement("div");
+    reply.className = "strip-reply";
+    reply.textContent = stripState.reply || "";
+    box.appendChild(said);
+    box.appendChild(reply);
+    var actions = document.createElement("div");
+    actions.className = "strip-actions";
+    var choice = stripState.pending ? choiceButtons(stripState.status, stripState.allowed) : "";
+    if (choice) {
+      var words = choice === "nahi" ? ["nahi"] : ["haan", "nahi"];
+      words.forEach(function (word) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.className = "strip-btn " + (word === "haan" ? "haan" : "nahi");
+        button.textContent = t(word);
+        button.addEventListener("click", function (event) {
+          event.stopPropagation();
+          answerQuestion(word);
+        });
+        actions.appendChild(button);
+      });
+    }
+    if (stripState.pending && stripState.status === "ask") {
+      actions.appendChild(stopButton());
+    }
+    if (stripState.otherTab) {
+      var link = document.createElement("button");
+      link.type = "button";
+      link.className = "strip-btn link";
+      link.textContent = t("dekho");
+      link.addEventListener("click", function (event) {
+        event.stopPropagation();
+        openVoiceTab(stripState.otherTab);
+      });
+      actions.appendChild(link);
+    }
+    if (actions.childNodes.length) box.appendChild(actions);
+  }
+
+  function pushAnswer(reply, chips, entryId, status, allowed) {
+    chatLog.forEach(function (msg) {
+      if (msg.kind === "answer") msg.pending = false;
+    });
+    chatLog.push({
+      kind: "answer",
+      text: reply,
+      chips: chips || [],
+      entryId: entryId,
+      status: status,
+      pending: status === "ask" || status === "not_enough_stock" || status === "too_many_returns",
+      allowed: allowed
+    });
+    renderMessages();
+  }
+
+  function otherSavedTab(entries) {
+    for (var i = 0; i < (entries || []).length; i++) {
+      var tab = tableTab(entries[i].table);
+      if (tab && tab !== currentTab) return tab;
+    }
+    return "";
+  }
+
+  function showVoiceStrip(said, reply, status, entries, allowed) {
+    if (currentTab === "home") {
+      hideStrip();
+      return;
+    }
+    stripState = {
+      said: said,
+      reply: reply,
+      status: status,
+      pending: status === "ask" || status === "not_enough_stock" || status === "too_many_returns",
+      allowed: allowed,
+      otherTab: status === "saved" ? otherSavedTab(entries) : ""
+    };
+    paintStrip();
+    armStripHide();
+  }
+
+  function focusSaved(entries) {
+    var rows = [];
+    var onUdhaar = false;
+    var onBuy = false;
+    (entries || []).forEach(function (entry) {
+      var tab = tableTab(entry.table);
+      if (!tab || entry.id == null) return;
+      rows.push({ tab: tab, table: entry.table, id: entry.id });
+      if (tab === currentTab && entry.table === "udhaar") onUdhaar = true;
+      if (tab === currentTab && entry.table === "purchases") onBuy = true;
+    });
+    if (onUdhaar) {
+      partyPage = "list";
+      partyId = null;
+      filters.udhaarView = "entries";
+    }
+    if (onBuy) {
+      partyPage = "list";
+      partyId = null;
+      filters.buyView = "entries";
+    }
+    rows.forEach(function (row) {
+      if (row.tab === currentTab) {
+        filters.q = "";
+        setToday();
+      }
+    });
+    markFresh(rows, true);
+  }
+
+  function askVoice(text, tab, entryId, context) {
+    var mine = ++followGen;
+    autoListen = false;
+    var body = { text: text, tab: tab };
+    if (entryId != null) body.entry_id = entryId;
+    if (context) body.context = context;
+    return sendJson("/api/voice", "POST", body).then(function (result) {
+      if (!result.ok || !result.data || !result.data.status) {
+        showToast(null, "server");
+        return;
+      }
+      var data = result.data;
+      var reply = data.reply || "";
+      var status = data.status;
+      if (status === "saved") {
+        clearPending();
+        var entries = data.entries || [];
+        focusSaved(entries);
+        refreshCurrent();
+        pushAnswer(reply, chipsFor(entries), entryId, status);
+        showVoiceStrip(text, reply, status, entries);
+        var rows = [];
+        entries.forEach(function (entry) {
+          if (entry && entry.table && entry.id != null) rows.push({ table: entry.table, id: entry.id });
+        });
+        if (rows.length) showUndoMany(reply || t("savedFallback"), rows);
+        else if (reply) showToast(reply);
+        speak(reply);
+        return;
+      }
+      if (status === "ask" || status === "not_enough_stock" || status === "too_many_returns") {
+        pendingContext = data.context || null;
+        pendingQuestion = reply;
+        var allowed = pendingContext && pendingContext.fields ? pendingContext.fields.allowed : null;
+        paintTypePlaceholder();
+        pushAnswer(reply, [], entryId, status, allowed);
+        showVoiceStrip(text, reply, status, [], allowed);
+        autoListen = true;
+        speak(reply, function () {
+          if (mine !== followGen || !autoListen || !pendingContext || listening) return;
+          autoListen = false;
+          startMic();
+        });
+        return;
+      }
+      if (status === "cancelled" || status === "not_understood") {
+        clearPending();
+        pushAnswer(reply, [], entryId, status);
+        showVoiceStrip(text, reply, status, []);
+        speak(reply);
+        return;
+      }
+      clearPending();
+      showToast(null, "server");
+    });
+  }
+
+  function openVoiceTab(tab) {
+    if (!tab) return;
+    if (tab === "udhaar" || tab === "purchases") openOnEntries = tab;
+    scrollFresh = true;
+    showTab(tab);
   }
 
   function inr(value) {
@@ -538,12 +1402,52 @@
     paintToast(message, true, 6000);
   }
 
+  function showUndoMany(message, rows) {
+    toastKey = null;
+    undoAction = { rows: rows };
+    paintToast(message, true, 6000);
+  }
+
+  function finishUndo(data) {
+    if (data.status === "deleted") {
+      showToast(null, "undone");
+      refreshCurrent();
+      return;
+    }
+    if (data.question) showToast(data.question);
+    else showToast(null, "server");
+    refreshCurrent();
+  }
+
   function doUndo() {
     if (!undoAction) return;
     var action = undoAction;
     undoAction = null;
     clearTimeout(toastTimer);
     document.getElementById("toast").classList.remove("show");
+    if (action.rows && action.rows.length) {
+      var rows = action.rows.slice().reverse();
+      var step = function (index) {
+        if (index >= rows.length) {
+          speak(t("undone"));
+          showToast(null, "undone");
+          refreshCurrent();
+          return;
+        }
+        deleteRow(null, rows[index].id, rows[index].table).then(function (data) {
+          if (data.status === "deleted") {
+            step(index + 1);
+            return;
+          }
+          finishUndo(data);
+        }).catch(function () {
+          showToast(null, "server");
+          refreshCurrent();
+        });
+      };
+      step(0);
+      return;
+    }
     deleteRow(null, action.id, action.table).then(function (data) {
       if (data.status === "deleted") {
         showToast(null, "undone");
@@ -557,15 +1461,36 @@
     });
   }
 
-  function speak(text) {
+  function speak(text, onend) {
     try {
-      if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== "function") return;
+      if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== "function") {
+        if (onend) onend();
+        return;
+      }
       window.speechSynthesis.cancel();
+      if (!text) {
+        if (onend) onend();
+        return;
+      }
       var utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = "hi-IN";
+      utterance.rate = 1;
+      if (onend) {
+        var done = false;
+        var timer = setTimeout(function () { finish(); }, Math.min(8000, 900 + String(text).length * 70));
+        var finish = function () {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          onend();
+        };
+        utterance.onend = finish;
+        utterance.onerror = finish;
+      }
       window.speechSynthesis.speak(utterance);
+      try { window.speechSynthesis.resume(); } catch (error) {}
     } catch (error) {
-      return;
+      if (onend) onend();
     }
   }
 
@@ -649,10 +1574,11 @@
   var SCREEN = {
     stock: {
       titleKey: "tabStock",
-      minW: "540px",
-      grid: "minmax(130px, 2fr) repeat(4, minmax(56px, 1fr)) 80px",
+      minW: "700px",
+      grid: "minmax(120px, 1.5fr) minmax(110px, 1.2fr) repeat(4, minmax(56px, 1fr)) 80px",
       cols: [
         { key: "saaman" },
+        { key: "supplier" },
         { key: "kitne", align: "right" },
         { key: "kharidDaam", align: "right" },
         { key: "bechneDaam", align: "right" },
@@ -729,9 +1655,6 @@
   var book = { lowCount: 0, itemCount: 0, supplierAll: 0, supplierOwing: 0, customerAll: 0, customerOwing: 0 };
   var searchTimer = null;
   var confirmKey = null;
-  var highlightId = null;
-  var highlightKind = "";
-  var highlightTab = null;
   var highlightTimer = null;
   var form = null;
   var lastAsk = null;
@@ -952,6 +1875,7 @@
     if (tab === "stock") {
       return [
         cell(row.name, { weight: 700 }),
+        cell(row.supplier || "—"),
         cell(plainNum(row.qty), { right: true, weight: 800, color: row.low ? "#B42318" : "#141A2E" }),
         cell(row.cp == null ? "—" : inr(row.cp), { right: true }),
         cell(row.sp == null ? "—" : inr(row.sp), { right: true }),
@@ -1066,7 +1990,7 @@
       }
 
       var line = document.createElement("div");
-      var fresh = highlightTab === currentTab && highlightId === row.id;
+      var fresh = rowFresh(currentTab === "stock" ? "items" : currentTab, row.id);
       line.className = "trow" + (fresh ? " is-new" : "");
       line.style.gridTemplateColumns = spec.grid;
       rowCells(currentTab, row).forEach(function (node) { line.appendChild(node); });
@@ -1096,6 +2020,7 @@
       min.appendChild(empty);
     }
     root.appendChild(min);
+    settleFresh();
   }
 
   function queryString(params) {
@@ -1477,6 +2402,18 @@
         submitForm();
       });
       box.appendChild(button);
+    }
+    if (data && data.status === "too_many_returns" && Number(data.allowed) > 0) {
+      var take = document.createElement("button");
+      take.type = "button";
+      take.className = "ask-go";
+      take.textContent = t("wapasLo").replace("N", plainNum(data.allowed));
+      take.addEventListener("click", function () {
+        var qty = document.getElementById("field-qty");
+        if (qty) qty.value = String(Number(data.allowed));
+        submitForm();
+      });
+      box.appendChild(take);
     }
   }
 
@@ -2078,6 +3015,82 @@
     return wrap;
   }
 
+  function readStockSupplier() {
+    var typed = document.getElementById("field-stock-supplier-new");
+    if (typed) return typed.value.trim();
+    var select = document.getElementById("field-stock-supplier");
+    if (!select || select.value === "__new__") return "";
+    return select.value.trim();
+  }
+
+  function stockSupplierField(row) {
+    var wrap = document.createElement("div");
+    wrap.className = "field";
+    if (row && row._newStockSupplier) {
+      wrap.appendChild(document.createTextNode(t("newSupplierPh")));
+      var input = document.createElement("input");
+      input.id = "field-stock-supplier-new";
+      input.type = "text";
+      input.autocomplete = "off";
+      input.placeholder = t("newSupplierPh");
+      input.value = row.supplier ? row.supplier : "";
+      var back = document.createElement("button");
+      back.type = "button";
+      back.className = "back-link";
+      back.textContent = t("listSe");
+      back.addEventListener("click", function () {
+        var draft = draftRow("stock");
+        draft._newStockSupplier = false;
+        draft.supplier = "";
+        renderFields("stock", draft);
+      });
+      wrap.appendChild(input);
+      wrap.appendChild(back);
+      setTimeout(function () { input.focus(); }, 0);
+      return wrap;
+    }
+    wrap.appendChild(document.createTextNode(t("supplier")));
+    var select = document.createElement("select");
+    select.id = "field-stock-supplier";
+    var blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = t("supplierOpt");
+    select.appendChild(blank);
+    var rows = suppliersAZ();
+    var wanted = row && row.supplier ? String(row.supplier).trim() : "";
+    var match = "";
+    rows.forEach(function (supplier) {
+      if (wanted && String(supplier.name).trim().toLowerCase() === wanted.toLowerCase()) match = supplier.name;
+    });
+    if (wanted && !match) {
+      var extra = document.createElement("option");
+      extra.value = wanted;
+      extra.textContent = wanted;
+      select.appendChild(extra);
+      match = wanted;
+    }
+    rows.forEach(function (supplier) {
+      var option = document.createElement("option");
+      option.value = supplier.name;
+      option.textContent = supplier.name;
+      select.appendChild(option);
+    });
+    var add = document.createElement("option");
+    add.value = "__new__";
+    add.textContent = t("nayaSupplier");
+    select.appendChild(add);
+    select.value = match;
+    select.addEventListener("change", function () {
+      if (select.value !== "__new__") return;
+      var draft = draftRow("stock");
+      draft._newStockSupplier = true;
+      draft.supplier = "";
+      renderFields("stock", draft);
+    });
+    wrap.appendChild(select);
+    return wrap;
+  }
+
   function paidSelect(selected) {
     var wrap = document.createElement("label");
     wrap.className = "field";
@@ -2188,6 +3201,7 @@
     box.textContent = "";
     if (tab === "stock") {
       box.appendChild(fieldInput("name", t("naam"), row ? (row._draft ? row.name : row.name) : ""));
+      box.appendChild(stockSupplierField(row));
       box.appendChild(fieldInput("qty", t("kitne"), fieldShown(row, "qty"), "number"));
       box.appendChild(fieldInput("cp", t("kharidEk"), fieldShown(row, "cp"), "number"));
       box.appendChild(fieldInput("sp", t("bechneEk"), fieldShown(row, "sp"), "number"));
@@ -2404,7 +3418,7 @@
 
   function formBody(tab) {
     if (tab === "stock") {
-      var item = { name: readText("name") };
+      var item = { name: readText("name"), supplier: canonicalFrom(hub.supplierNames, readStockSupplier()) };
       ["qty", "cp", "sp", "low_alert"].forEach(function (key) {
         var value = readNumber(key);
         if (value !== undefined) item[key] = value;
@@ -2418,6 +3432,7 @@
       if (qty !== undefined) body.qty = qty;
       if (price !== undefined) body.price = price;
       if (tab === "sales") body.mode = readText("mode") || "cash";
+      if (tab === "returns" && form && form.id) body.id = form.id;
       return body;
     }
     if (tab === "udhaar-gave") {
@@ -2479,19 +3494,37 @@
     clearAsk();
   }
 
-  function markNew(tab, id, kind) {
-    highlightTab = tab;
-    highlightId = id;
-    highlightKind = kind || "";
+  function markFresh(rows, scroll) {
+    highlights = [];
+    (rows || []).forEach(function (row) {
+      if (!row || row.id == null) return;
+      highlights.push({ tab: row.tab, table: row.table || "", id: row.id });
+    });
+    if (scroll) scrollFresh = true;
     clearTimeout(highlightTimer);
     highlightTimer = setTimeout(function () {
-      highlightId = null;
-      highlightTab = null;
-      highlightKind = "";
-      if (currentTab !== tab) return;
-      if (tab === "udhaar" || tab === "purchases") renderParty();
-      else renderScreen();
+      var here = false;
+      highlights.forEach(function (row) {
+        if (row.tab === currentTab) here = true;
+      });
+      highlights = [];
+      scrollFresh = false;
+      if (!here) return;
+      if (currentTab === "udhaar" || currentTab === "purchases") renderParty();
+      else if (LEDGERS[currentTab]) renderScreen();
     }, 4000);
+  }
+
+  function markNew(tab, id, kind) {
+    markFresh([{ tab: tab, table: kind || "", id: id }], false);
+  }
+
+  function settleFresh() {
+    if (!scrollFresh) return;
+    var node = document.querySelector("#screen .is-new, #party-view .is-new");
+    if (node && node.scrollIntoView) node.scrollIntoView({ block: "center" });
+    var ready = LEDGERS[currentTab] ? view.ready : hub.kind === currentTab;
+    if (node || ready) scrollFresh = false;
   }
 
   function refreshCurrent() {
@@ -2526,7 +3559,7 @@
     var jobs = [];
     if (tab === "sales" || tab === "returns" || tab === "udhaar-gave" || tab === "purchase") jobs.push(ensureStock());
     if (tab === "udhaar-gave" || tab === "udhaar-got") jobs.push(ensureCustomers());
-    if (tab === "purchase" || tab === "payment") jobs.push(ensureSuppliers());
+    if (tab === "stock" || tab === "purchase" || tab === "payment") jobs.push(ensureSuppliers());
     var ready = Promise.all(jobs).then(function () {
       var name = row && (row.customer_name || row.customer);
       if (tab === "udhaar-got" && name) return ensureCustomerDetail(name);
@@ -2700,6 +3733,12 @@
 
   function showTab(tab) {
     resetFilters(tab);
+    if (openOnEntries === tab) {
+      if (tab === "udhaar") filters.udhaarView = "entries";
+      if (tab === "purchases") filters.buyView = "entries";
+      openOnEntries = null;
+      scrollFresh = true;
+    }
     currentTab = tab;
     confirmKey = null;
     partyPage = "list";
@@ -2727,15 +3766,14 @@
     }
     if (ledger) loadLedger(tab, false);
     if (party) loadParty(false);
+    if (home) loadChat();
+    paintStrip();
   }
 
   document.getElementById("hisaab").addEventListener("click", sayHisaab);
-  document.getElementById("mic").addEventListener("click", function () {
-    showToast(null, "micSoon");
-  });
-  document.getElementById("float-mic").addEventListener("click", function () {
-    showToast(null, "micSoon");
-  });
+  document.getElementById("mic").addEventListener("click", onHomeMic);
+  document.getElementById("float-mic").addEventListener("click", onFloatMic);
+  document.getElementById("composer").addEventListener("submit", sendTyped);
   document.getElementById("lang").addEventListener("click", function () {
     lang = lang === "hl" ? "hi" : "hl";
     try { localStorage.setItem("bolkar-lang", lang); } catch (error) {}
@@ -2747,6 +3785,11 @@
   document.getElementById("sheet-close").addEventListener("click", closeForm);
   document.getElementById("sheet-save").addEventListener("click", submitForm);
   document.getElementById("toast-undo").addEventListener("click", doUndo);
+  document.getElementById("voice-strip").addEventListener("click", function (event) {
+    if (event.target.closest("button")) return;
+    if (listening) return;
+    hideStrip();
+  });
 
   var navButtons = document.querySelectorAll(".nav button");
   for (var i = 0; i < navButtons.length; i++) {
@@ -2818,8 +3861,22 @@
     ]
   };
 
+  function nayaBadge() {
+    var badge = document.createElement("span");
+    badge.className = "naya";
+    badge.textContent = t("naya");
+    return badge;
+  }
+
   function rowFresh(table, id) {
-    return highlightTab === currentTab && String(highlightId) === String(id) && (!highlightKind || highlightKind === table);
+    for (var i = 0; i < highlights.length; i++) {
+      var item = highlights[i];
+      if (item.tab !== currentTab) continue;
+      if (String(item.id) !== String(id)) continue;
+      if (item.table && table && item.table !== table) continue;
+      return true;
+    }
+    return false;
   }
 
   function editParty(row) {
@@ -3054,6 +4111,7 @@
     pill.textContent = t(status.key);
     top.appendChild(copy);
     top.appendChild(pill);
+    if (rowFresh("udhaar", row.id)) top.appendChild(nayaBadge());
     card.appendChild(top);
     var boxes = document.createElement("div");
     boxes.className = "u-boxes";
@@ -3694,6 +4752,7 @@
     pill.textContent = t(status.key);
     top.appendChild(copy);
     top.appendChild(pill);
+    if (rowFresh("purchases", row.id)) top.appendChild(nayaBadge());
     card.appendChild(top);
     var boxes = document.createElement("div");
     boxes.className = "u-boxes";
@@ -3893,6 +4952,7 @@
     if (currentTab === "udhaar") renderUdhaar(root);
     else renderKharid(root);
     giveFinderFocus(focus);
+    settleFresh();
   }
 
   function rememberCustomers(data) {
@@ -4099,8 +5159,10 @@
       nodes[i].textContent = t(nodes[i].getAttribute("data-t"));
     }
     document.getElementById("lang").setAttribute("aria-label", t("langAria"));
-    document.getElementById("mic").setAttribute("aria-label", t("micHint"));
-    document.getElementById("float-mic").setAttribute("aria-label", t("micHint"));
+    paintTypePlaceholder();
+    var sendText = document.getElementById("send-text");
+    if (sendText) sendText.setAttribute("aria-label", t("bhejo"));
+    paintMic();
     document.getElementById("sheet-close").setAttribute("aria-label", t("band"));
     document.querySelector(".stats").setAttribute("aria-label", t("aajHisaab"));
     document.querySelector(".nav").setAttribute("aria-label", t("navAria"));
@@ -4141,7 +5203,9 @@
     if (tab === "stock") {
       return {
         _draft: true,
+        _newStockSupplier: !!document.getElementById("field-stock-supplier-new"),
         name: readText("name"),
+        supplier: readStockSupplier(),
         qty: readText("qty"),
         cp: readText("cp"),
         sp: readText("sp"),
@@ -4187,4 +5251,5 @@
 
   renderAll();
   loadSummary();
+  loadChat();
 })();

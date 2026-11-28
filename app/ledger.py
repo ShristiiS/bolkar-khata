@@ -71,6 +71,66 @@ def _unknown(field: str, name: str) -> dict:
     }
 
 
+def _too_many_returns(name: str, sold, allowed, asked) -> dict:
+    sold_n = _num(sold)
+    allowed_n = _num(allowed)
+    if allowed_n == 0:
+        question = f"{name} abhi tak becha hi nahi gaya, wapas nahi ho sakta."
+    else:
+        have = _fmt(allowed_n)
+        question = (
+            f"Sirf {have} {name} wapas ho sakte hain ({_fmt(sold_n)} beche gaye the). "
+            f"{have} wapas lene hain?"
+        )
+    return {
+        "status": "too_many_returns",
+        "item": name,
+        "sold": sold_n,
+        "allowed": allowed_n,
+        "asked": _num(asked),
+        "question": question,
+    }
+
+
+def _return_id(body: dict) -> int | None:
+    raw = body.get("id")
+    if isinstance(raw, bool) or raw is None:
+        return None
+    if isinstance(raw, str):
+        raw = raw.strip()
+        if not raw:
+            return None
+    try:
+        number = int(raw)
+    except (TypeError, ValueError):
+        return None
+    if number <= 0:
+        return None
+    return number
+
+
+def _return_room(conn, item_id: int, exclude_id: int | None):
+    sold = conn.execute(
+        "SELECT COALESCE(SUM(qty), 0) AS qty FROM sales WHERE item_id = ?",
+        (item_id,),
+    ).fetchone()["qty"]
+    if exclude_id:
+        returned = conn.execute(
+            "SELECT COALESCE(SUM(qty), 0) AS qty FROM returns WHERE item_id = ? AND id != ?",
+            (item_id, exclude_id),
+        ).fetchone()["qty"]
+    else:
+        returned = conn.execute(
+            "SELECT COALESCE(SUM(qty), 0) AS qty FROM returns WHERE item_id = ?",
+            (item_id,),
+        ).fetchone()["qty"]
+    sold_n = float(sold or 0)
+    allowed = float(sold_n) - float(returned or 0)
+    if allowed < 0:
+        allowed = 0
+    return sold_n, allowed
+
+
 def _not_enough(name: str, available, asked) -> dict:
     have = _fmt(available)
     need = _fmt(asked)
@@ -442,8 +502,8 @@ def save_purchase(conn, body) -> dict:
 
     if item is None:
         cur = conn.execute(
-            "INSERT INTO items (name, qty) VALUES (?, 0)",
-            (item_name,),
+            "INSERT INTO items (name, qty, supplier_id) VALUES (?, 0, ?)",
+            (item_name, supplier_id),
         )
         item_id = cur.lastrowid
         before = 0
@@ -452,6 +512,11 @@ def save_purchase(conn, body) -> dict:
         item_id = item["id"]
         before = item["qty"]
         stored_name = item["name"]
+        if item["supplier_id"] is None:
+            conn.execute(
+                "UPDATE items SET supplier_id = ? WHERE id = ? AND supplier_id IS NULL",
+                (supplier_id, item_id),
+            )
 
     conn.execute("UPDATE items SET cp = ? WHERE id = ?", (unit_cp, item_id))
     change = _apply_stock(conn, item_id, stored_name, before, qty)
@@ -575,6 +640,9 @@ def save_return(conn, body) -> dict:
     item = _find(conn, "items", item_name)
     if item is None:
         return _unknown("item", item_name)
+    sold, allowed = _return_room(conn, item["id"], _return_id(body))
+    if qty > allowed + 1e-9:
+        return _too_many_returns(item["name"], sold, allowed, qty)
     unit, set_sp, problem = _selling_price(body, item)
     if problem:
         return problem
@@ -826,6 +894,26 @@ def _different(before, after) -> bool:
     return _num(before) != _num(after)
 
 
+def _link_supplier(conn, body):
+    if "supplier" not in body or body.get("supplier") is None:
+        return None, False
+    name = _text(body.get("supplier"))
+    if not name:
+        return None, True
+    found = _find(conn, "suppliers", name)
+    if found is not None:
+        return found["id"], True
+    cur = conn.execute("INSERT INTO suppliers (name) VALUES (?)", (name,))
+    return cur.lastrowid, True
+
+
+def _supplier_name(conn, supplier_id):
+    if supplier_id is None:
+        return None
+    row = conn.execute("SELECT name FROM suppliers WHERE id = ?", (supplier_id,)).fetchone()
+    return None if row is None else row["name"]
+
+
 def create_item(conn, body) -> dict:
     body = _body(body)
     name = _text(body.get("name")) if _sent(body, "name") or "name" in body else None
@@ -843,12 +931,13 @@ def create_item(conn, body) -> dict:
         if sent:
             values[key] = number
 
+    supplier_id, _sent_supplier = _link_supplier(conn, body)
     cur = conn.execute(
         """
-        INSERT INTO items (name, qty, cp, sp, low_alert)
-        VALUES (?, ?, ?, ?, ?)
+        INSERT INTO items (name, qty, cp, sp, low_alert, supplier_id)
+        VALUES (?, ?, ?, ?, ?, ?)
         """,
-        (name, values["qty"], values["cp"], values["sp"], values["low_alert"]),
+        (name, values["qty"], values["cp"], values["sp"], values["low_alert"], supplier_id),
     )
     return {
         "status": "saved",
@@ -908,6 +997,16 @@ def update_item(conn, item_id: int, body):
         if key in updates and _different(item[key], updates[key]):
             sets.append(f"{key} = ?")
             params.append(updates[key])
+    supplier_id, sent_supplier = _link_supplier(conn, body)
+    if sent_supplier and item["supplier_id"] != supplier_id:
+        changes.append({
+            "what": "supplier",
+            "name": new_name,
+            "from": _supplier_name(conn, item["supplier_id"]),
+            "to": _supplier_name(conn, supplier_id),
+        })
+        sets.append("supplier_id = ?")
+        params.append(supplier_id)
     if sets:
         params.append(item_id)
         conn.execute(f"UPDATE items SET {', '.join(sets)} WHERE id = ?", params)

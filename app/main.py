@@ -3,8 +3,8 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from fastapi import Body, FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi import Body, FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.calc import (
@@ -29,6 +29,7 @@ from app.calc import (
     udhaar_entries,
 )
 from app.db import get_conn, init_db, now_ist, seed_if_empty
+from app.understand import understand
 from app.ledger import (
     create_item,
     delete_ledger,
@@ -44,7 +45,14 @@ from app.ledger import (
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR.parent / "data"
+CLIPS_DIR = DATA_DIR / "clips"
 INDEX_FILE = BASE_DIR / "static" / "index.html"
+MAX_CLIP_BYTES = 2 * 1024 * 1024
+CLIP_TYPES = {
+    "audio/webm": "webm",
+    "audio/ogg": "ogg",
+    "audio/mp4": "mp4",
+}
 
 
 @asynccontextmanager
@@ -60,9 +68,7 @@ app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
 
 def ai_key_status() -> str:
-    gemini = os.environ.get("GEMINI_API_KEY", "")
-    sarvam = os.environ.get("SARVAM_API_KEY", "")
-    if gemini or sarvam:
+    if os.environ.get("OPENAI_API_KEY", "").strip():
         return "set"
     return "not set"
 
@@ -75,6 +81,159 @@ def index():
 @app.get("/api/health")
 def health():
     return {"status": "ok", "app": "Bolkar Khata", "ai_key": ai_key_status()}
+
+
+def _stamp() -> str:
+    return now_ist().strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def _clip_type(header: str | None) -> str | None:
+    media = (header or "").split(";", 1)[0].strip().lower()
+    return CLIP_TYPES.get(media)
+
+
+def _entry_day_span(from_day: str | None, to_day: str | None):
+    span = _from_to(from_day, to_day)
+    if span is not None:
+        return span[1], span[2]
+    today = now_ist().strftime("%Y-%m-%d")
+    return today, today
+
+
+@app.post("/api/entries")
+def post_entry(body: dict = Body(...)):
+    raw = body.get("transcript")
+    transcript = _text(raw if isinstance(raw, str) else None)
+    if transcript is None:
+        raise HTTPException(status_code=422, detail="transcript is required")
+    raw_lang = body.get("lang")
+    lang = _text(raw_lang if isinstance(raw_lang, str) else None)
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cur = conn.execute(
+            "INSERT INTO entries (transcript, lang, created_at) VALUES (?, ?, ?)",
+            (transcript, lang, _stamp()),
+        )
+        conn.commit()
+        return {"id": cur.lastrowid}
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+@app.get("/api/entries")
+def list_entries(
+    from_day: str | None = Query(None, alias="from"),
+    to_day: str | None = Query(None, alias="to"),
+    limit: int = 50,
+):
+    if limit < 1:
+        raise HTTPException(status_code=422, detail="limit must be 1 or more")
+    start, end = _entry_day_span(from_day, to_day)
+
+    def read(conn):
+        rows = conn.execute(
+            """
+            SELECT id, transcript, lang, created_at, clip_path
+            FROM entries
+            WHERE substr(created_at, 1, 10) >= ?
+              AND substr(created_at, 1, 10) <= ?
+            ORDER BY created_at DESC, id DESC
+            LIMIT ?
+            """,
+            (start, end, limit),
+        ).fetchall()
+        return {
+            "from": start,
+            "to": end,
+            "entries": [
+                {
+                    "id": row["id"],
+                    "transcript": row["transcript"],
+                    "lang": row["lang"],
+                    "created_at": row["created_at"],
+                    "has_clip": bool(row["clip_path"]),
+                }
+                for row in rows
+            ],
+        }
+
+    return _query(read)
+
+
+@app.put("/api/entries/{entry_id}/clip")
+async def put_entry_clip(entry_id: int, request: Request):
+    ext = _clip_type(request.headers.get("content-type"))
+    if ext is None:
+        return JSONResponse(status_code=415, content={"status": "bad_type"})
+    payload = await request.body()
+    if len(payload) > MAX_CLIP_BYTES:
+        return JSONResponse(status_code=413, content={"status": "too_big"})
+    if not payload:
+        return JSONResponse(status_code=400, content={"status": "empty"})
+
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT id, clip_path FROM entries WHERE id = ?",
+            (entry_id,),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Not found")
+        CLIPS_DIR.mkdir(parents=True, exist_ok=True)
+        relative = f"clips/{entry_id}.{ext}"
+        target = CLIPS_DIR / f"{entry_id}.{ext}"
+        target.write_bytes(payload)
+        previous = row["clip_path"]
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            conn.execute(
+                "UPDATE entries SET clip_path = ? WHERE id = ?",
+                (relative, entry_id),
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            if target.is_file():
+                target.unlink()
+            raise
+    finally:
+        conn.close()
+
+    if previous and previous != relative:
+        old = (DATA_DIR / previous).resolve()
+        if old.parent == CLIPS_DIR.resolve() and old.is_file():
+            old.unlink()
+    return {"status": "saved"}
+
+
+@app.get("/api/entries/{entry_id}/clip")
+def get_entry_clip(entry_id: int):
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT clip_path FROM entries WHERE id = ?",
+            (entry_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+    if row is None or not row["clip_path"]:
+        raise HTTPException(status_code=404, detail="Not found")
+    path = (DATA_DIR / row["clip_path"]).resolve()
+    root = CLIPS_DIR.resolve()
+    if path.parent != root or not path.is_file():
+        raise HTTPException(status_code=404, detail="Not found")
+    media = {
+        ".webm": "audio/webm",
+        ".ogg": "audio/ogg",
+        ".mp4": "audio/mp4",
+    }.get(path.suffix.lower())
+    if media is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    return FileResponse(path, media_type=media)
 
 
 @app.get("/api/tables")
@@ -588,6 +747,11 @@ def put_item(item_id: int, body: dict = Body(...)):
         return result
 
     return _write(run)
+
+
+@app.post("/api/voice")
+def post_voice(body: dict = Body(...)):
+    return _write(lambda conn: understand(conn, body))
 
 
 @app.post("/api/sales")

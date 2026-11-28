@@ -209,9 +209,10 @@ def low_stock(conn) -> list:
 def stock_list(conn, q: str | None = None, low_only: bool = False) -> list:
     rows = conn.execute(
         """
-        SELECT id, name, qty, cp, sp, low_alert
-        FROM items
-        ORDER BY id DESC
+        SELECT i.id, i.name, i.qty, i.cp, i.sp, i.low_alert, s.name AS supplier
+        FROM items i
+        LEFT JOIN suppliers s ON s.id = i.supplier_id
+        ORDER BY i.id DESC
         """
     ).fetchall()
     items = [
@@ -223,11 +224,15 @@ def stock_list(conn, q: str | None = None, low_only: bool = False) -> list:
             "sp": None if row["sp"] is None else money(row["sp"]),
             "low_alert": row["low_alert"],
             "low": row["qty"] <= row["low_alert"],
+            "supplier": row["supplier"],
         }
         for row in rows
     ]
     if q:
-        items = [row for row in items if _has(row["name"], q)]
+        items = [
+            row for row in items
+            if _has(row["name"], q) or _has(row["supplier"], q)
+        ]
     if low_only:
         items = [row for row in items if row["qty"] <= row["low_alert"]]
     return items
@@ -860,6 +865,23 @@ def supplier_items(conn, supplier_id: int):
             "item": row["item_name"],
             "last_rate": _unit_price(row["cost"], row["qty"]),
             "last_date": None if not created else str(created)[:10],
+        })
+    linked = conn.execute(
+        """
+        SELECT id, name, cp
+        FROM items
+        WHERE supplier_id = ?
+        ORDER BY name COLLATE NOCASE, id
+        """,
+        (supplier_id,),
+    ).fetchall()
+    for row in linked:
+        if row["id"] in seen:
+            continue
+        items.append({
+            "item": row["name"],
+            "last_rate": None if row["cp"] is None else money(row["cp"]),
+            "last_date": None,
         })
     return items
 

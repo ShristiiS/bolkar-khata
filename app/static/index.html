@@ -71,7 +71,13 @@
         <button type="button" id="mic" class="mic">
           <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><path d="M12 18v3"></path></svg>
         </button>
-        <div class="mic-hint" data-t="micHint"></div>
+        <div id="mic-hint" class="mic-hint" data-t="micHint"></div>
+        <form id="composer" class="composer">
+          <input id="type-box" type="text" autocomplete="off">
+          <button type="submit" id="send-text" class="send-text">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l16-8-6 16-3-7z"></path></svg>
+          </button>
+        </form>
       </div>
     </div>
 
@@ -96,6 +102,8 @@
       <h2 id="later-title"></h2>
       <p data-t="later"></p>
     </section>
+
+    <div id="voice-strip" class="voice-strip" hidden></div>
 
     <button type="button" id="float-mic" class="float-mic" hidden>
       <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><path d="M12 18v3"></path></svg>

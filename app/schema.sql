@@ -1,20 +1,21 @@
 -- Bolkar Khata database (SQLite). Times are stored as ISO text in Asia/Kolkata time.
 
-CREATE TABLE IF NOT EXISTS items (
-  id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  name       TEXT    NOT NULL UNIQUE,
-  qty        REAL    NOT NULL DEFAULT 0,
-  cp         REAL,
-  sp         REAL,
-  low_alert  REAL    NOT NULL DEFAULT 5
-);
-
-CREATE TABLE IF NOT EXISTS customers (
+CREATE TABLE IF NOT EXISTS suppliers (
   id    INTEGER PRIMARY KEY AUTOINCREMENT,
   name  TEXT NOT NULL UNIQUE
 );
 
-CREATE TABLE IF NOT EXISTS suppliers (
+CREATE TABLE IF NOT EXISTS items (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  name        TEXT    NOT NULL UNIQUE,
+  qty         REAL    NOT NULL DEFAULT 0,
+  cp          REAL,
+  sp          REAL,
+  low_alert   REAL    NOT NULL DEFAULT 5,
+  supplier_id INTEGER REFERENCES suppliers(id)
+);
+
+CREATE TABLE IF NOT EXISTS customers (
   id    INTEGER PRIMARY KEY AUTOINCREMENT,
   name  TEXT NOT NULL UNIQUE
 );
