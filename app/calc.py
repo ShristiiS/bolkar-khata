@@ -297,7 +297,7 @@ def customer_balances(conn, q: str | None = None, baaki_only: bool = False, limi
             "settled_count": settled,
             "last_date": None if not last else str(last)[:10],
         })
-    total = money(sum(customer["balance"] for customer in customers))
+    total = money(sum(customer["balance"] for customer in customers if customer["balance"] > 0))
     owing_count = sum(1 for customer in customers if customer["balance"] > 0)
     all_count = len(customers)
     matched = customers
@@ -659,7 +659,7 @@ def supplier_dues(conn, q: str | None = None, baaki_only: bool = False, limit=No
             "paid_count": sum(1 for item in share["purchases"] if item["baaki"] == 0),
             "last_date": None if not last_activity else str(last_activity)[:10],
         })
-    total = money(sum(supplier["dues"] for supplier in suppliers))
+    total = money(sum(supplier["dues"] for supplier in suppliers if supplier["dues"] > 0))
     owing_count = sum(1 for supplier in suppliers if supplier["dues"] > 0)
     all_count = len(suppliers)
     matched = suppliers
@@ -992,6 +992,48 @@ def _margin_ratio(conn, customer_id: int) -> float:
     return (gave_amount - row["gave_cost"]) / gave_amount
 
 
+def _udhaar_profit_on(conn, day: str) -> float:
+    """Profit from udhaar money received on `day`.
+    Only the part of a payment that actually paid off a 'gave' entry counts,
+    at that entry's own margin. Extra money (nothing owed) earns no profit."""
+    rows = conn.execute(
+        """
+        SELECT id, customer_id, type, amount, cost, created_at, against_id
+        FROM udhaar
+        WHERE customer_id IN (
+          SELECT DISTINCT customer_id FROM udhaar
+          WHERE type = 'got' AND substr(created_at, 1, 10) = ?
+        )
+        """,
+        (day,),
+    ).fetchall()
+    people = {}
+    for row in rows:
+        bucket = people.setdefault(row["customer_id"], {"gave": [], "got": []})
+        item = {
+            "id": row["id"],
+            "amount": row["amount"],
+            "cost": row["cost"],
+            "created_at": row["created_at"],
+            "against_id": row["against_id"],
+        }
+        bucket["gave" if row["type"] == "gave" else "got"].append(item)
+    profit = 0.0
+    for bucket in people.values():
+        upto_day = [g for g in bucket["got"] if str(g["created_at"] or "")[:10] <= day]
+        before_day = [g for g in bucket["got"] if str(g["created_at"] or "")[:10] < day]
+        after = {row["id"]: row for row in allocate_udhaar(bucket["gave"], upto_day)["gave"]}
+        before = {row["id"]: row for row in allocate_udhaar(bucket["gave"], before_day)["gave"]}
+        for gave_id, row in after.items():
+            paid_today = float(row["mila"]) - float(before[gave_id]["mila"])
+            amount = float(row["amount"] or 0)
+            if paid_today <= 0 or amount <= 0:
+                continue
+            margin = (amount - float(row["cost"] or 0)) / amount
+            profit += paid_today * margin
+    return profit
+
+
 def munafa_today(conn) -> dict:
     day = today_str()
     sales_row = conn.execute(
@@ -1002,17 +1044,7 @@ def munafa_today(conn) -> dict:
         """,
         (day,),
     ).fetchone()
-    got_rows = conn.execute(
-        f"""
-        SELECT customer_id, amount
-        FROM udhaar
-        WHERE type = 'got' AND {_day_clause()}
-        """,
-        (day,),
-    ).fetchall()
-    udhaar_profit = 0.0
-    for row in got_rows:
-        udhaar_profit += row["amount"] * _margin_ratio(conn, row["customer_id"])
+    udhaar_profit = _udhaar_profit_on(conn, day)
     returns_row = conn.execute(
         f"""
         SELECT COALESCE(SUM(amount - cost), 0) AS loss

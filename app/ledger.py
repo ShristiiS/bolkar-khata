@@ -892,7 +892,7 @@ def _delete_sale(conn, row_id: int):
 def _delete_udhaar(conn, row_id: int):
     row = conn.execute(
         """
-        SELECT u.type, u.qty, u.amount, u.item_id,
+        SELECT u.type, u.qty, u.amount, u.item_id, u.customer_id,
                c.name AS customer_name, i.name AS item_name, i.qty AS stock
         FROM udhaar u
         JOIN customers c ON c.id = u.customer_id
@@ -903,6 +903,14 @@ def _delete_udhaar(conn, row_id: int):
     ).fetchone()
     if row is None:
         return None
+    if row["type"] == "gave":
+        detail = customer_detail(conn, row["customer_id"])
+        for entry in (detail or {}).get("rows") or []:
+            if entry["id"] == row_id and float(entry.get("mila") or 0) > 0:
+                return _blocked(
+                    f"Is udhaar pe ₹{_fmt(entry['mila'])} mil chuke hain. "
+                    "Pehle 'paise mile' wali entry hatao."
+                )
     if row["type"] == "gave" and row["item_id"] is not None and row["qty"]:
         change = _apply_stock(
             conn, row["item_id"], row["item_name"], row["stock"], row["qty"]
@@ -911,6 +919,9 @@ def _delete_udhaar(conn, row_id: int):
             f"Udhaar hata diya, {_fmt(row['qty'])} {row['item_name']} stock mein wapas."
         )
         changes = [change]
+    elif row["type"] == "got":
+        message = f"{row['customer_name']} se mile ₹{_fmt(row['amount'])} hata diye."
+        changes = []
     else:
         message = f"{row['customer_name']} ka {_fmt(row['amount'])} rupaye udhaar hata diya."
         changes = []
@@ -926,7 +937,7 @@ def _delete_udhaar(conn, row_id: int):
 def _delete_purchase(conn, row_id: int):
     row = conn.execute(
         """
-        SELECT p.qty, i.id AS item_id, i.name AS item_name, i.qty AS stock
+        SELECT p.qty, p.supplier_id, i.id AS item_id, i.name AS item_name, i.qty AS stock
         FROM purchases p
         JOIN items i ON i.id = p.item_id
         WHERE p.id = ?
@@ -935,6 +946,13 @@ def _delete_purchase(conn, row_id: int):
     ).fetchone()
     if row is None:
         return None
+    detail = supplier_detail(conn, row["supplier_id"])
+    for entry in (detail or {}).get("purchases") or []:
+        if entry["id"] == row_id and entry.get("status") != "paid" and float(entry.get("diya") or 0) > 0:
+            return _blocked(
+                f"Is kharid pe ₹{_fmt(entry['diya'])} de chuke hain. "
+                "Pehle 'paise diye' wali entry hatao."
+            )
     if float(row["stock"]) + 1e-9 < float(row["qty"]):
         return _blocked("Ye maal bik chuka hai, purchase delete nahi ho sakti.")
     change = _apply_stock(conn, row["item_id"], row["item_name"], row["stock"], -float(row["qty"]))
