@@ -213,6 +213,10 @@ def _cloud_parse(conn, text, tab, context, alternatives):
         if parsed is not None:
             _free_error = None
             print(f"ai ok engine={engine} ms={result['ms']}", flush=True)
+            try:
+                print(f"ai json engine={engine} text={text!r} {json.dumps(parsed, ensure_ascii=False)[:1500]}", flush=True)
+            except Exception:
+                pass
             return parsed, engine
         last_error = reason or "error"
         _free_error = last_error
@@ -577,7 +581,17 @@ def _instructions() -> str:
         "(ko, se, pe, becha, liya, diye, rupaye, cash, upi, udhaar, wapas, haan, nahi).\n"
         "If something required is missing, do not guess. Put it in missing with a short "
         "Hinglish question.\n"
-        "Numbers must be greater than 0. Put a sum of money in total. "
+        "Numbers must be greater than 0.\n"
+        "Money fields: qty = how many items. total = money for ALL the items together. "
+        "cp = cost price of ONE item (what the shop paid the supplier for one). "
+        "sp = selling price of ONE item (what the shop sells one for). "
+        "price = selling price of ONE item on a SALE or UDHAAR_GAVE, and cost of ONE item on a PURCHASE.\n"
+        "If the money is said per piece (ek ka, ek ke, har ek, per piece, ek ka daam, एक का, प्रति), "
+        "it is a per-item value (cp, sp or price), NOT total. "
+        "If the money is said for the whole lot (100 ke, 100 mein, 100 ka maal, 100 diye, kul 100), it is total. "
+        "On a PURCHASE, the cost goes in cp (per item) or total (whole lot); "
+        "if they also say what they will sell it for (bechenge, bechne ka, selling), put that in sp. "
+        "Never put the same amount in two fields.\n"
         "On a RETURN, if they say a refund amount in rupees, put that TOTAL refund "
         'in amount (not price, not per-item). '
         "On a purchase, paid_now is the amount handed over now, and paid is "
@@ -605,6 +619,9 @@ def _instructions() -> str:
         '],"missing":[]}\n'
         '5. Pending question "Kitne doodh?", known fields a SALE of Doodh (Amul 500ml), user says "4" -> {"entries":['
         '{"intent":"SALE","fields":{"item":"Doodh (Amul 500ml)","qty":4,"mode":"cash"},"new_names":[],"confidence":0.95}'
+        '],"missing":[]}\n'
+        '6. "Lala company se 20 doodh liye 25 rupaye ek ka, bechenge 30 mein" -> {"entries":['
+        '{"intent":"PURCHASE","fields":{"supplier":"Lala company","item":"Doodh (Amul 500ml)","qty":20,"cp":25,"sp":30},"new_names":[],"confidence":0.95}'
         '],"missing":[]}\n'
         "In real output, copy names from the lists in the user message. "
         "The names in the examples are only a pattern."
@@ -1304,6 +1321,8 @@ def _save_purchase_row(conn, fields, entry_id) -> dict:
         body["cp"] = fields["cp"]
     elif fields.get("price") is not None:
         body["price"] = fields["price"]
+    if fields.get("sp") is not None:
+        body["sp"] = fields["sp"]
     _put_price_ok(body, fields)
     return _from_ledger(conn, "PURCHASE", fields, entry_id, save_purchase(conn, body))
 

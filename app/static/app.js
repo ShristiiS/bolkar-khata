@@ -788,7 +788,9 @@
       settleRecord();
       return;
     }
-    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+    navigator.mediaDevices.getUserMedia({
+      audio: { noiseSuppression: true, echoCancellation: true, autoGainControl: true }
+    }).then(function (stream) {
       if (gen !== listenGen || !listening) {
         stream.getTracks().forEach(function (track) { track.stop(); });
         settleRecord();
@@ -910,6 +912,7 @@
 
   function abortListen(gen, denied) {
     if (gen !== listenGen) return;
+    clearListenTimers();
     listenGen += 1;
     if (denied) showToast(null, "micDenied");
     listening = false;
@@ -926,6 +929,7 @@
 
   function onRecognitionEnd(gen) {
     if (gen !== listenGen) return;
+    clearListenTimers();
     var wasAuto = listenAuto;
     listenAuto = false;
     listening = false;
@@ -953,6 +957,39 @@
     });
   }
 
+  // Keep listening until the speaker has really finished:
+  // stop after SILENCE_MS with no new words (once something was heard),
+  // after NOTHING_MS if nothing at all was heard, or after MAX_LISTEN_MS in total.
+  var SILENCE_MS = 3000;
+  var NOTHING_MS = 8000;
+  var MAX_LISTEN_MS = 20000;
+  var silenceTimer = null;
+  var listenCapTimer = null;
+  var listenDone = false;
+  var listenRestarts = 0;
+  var heardBefore = "";
+
+  function clearListenTimers() {
+    if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+    if (listenCapTimer) { clearTimeout(listenCapTimer); listenCapTimer = null; }
+  }
+
+  function endListenFor(gen) {
+    if (gen !== listenGen) return;
+    listenDone = true;
+    clearListenTimers();
+    if (recognition) {
+      try { recognition.stop(); } catch (error) { onRecognitionEnd(gen); }
+    } else {
+      onRecognitionEnd(gen);
+    }
+  }
+
+  function armSilence(gen, ms) {
+    if (silenceTimer) clearTimeout(silenceTimer);
+    silenceTimer = setTimeout(function () { endListenFor(gen); }, ms);
+  }
+
   function speechLang() {
     return lang === "hi" ? "hi-IN" : "en-IN";
   }
@@ -977,14 +1014,27 @@
     listenTab = voiceTab();
     var gen = ++listenGen;
     listening = true;
+    listenDone = false;
+    listenRestarts = 0;
+    heardBefore = "";
     liveUtterance = { final: "", interim: "" };
     paintMic();
     renderMessages();
     beginRecorder(gen);
+    clearListenTimers();
+    armSilence(gen, NOTHING_MS);
+    listenCapTimer = setTimeout(function () { endListenFor(gen); }, MAX_LISTEN_MS);
+    openRecognition(gen, Rec);
+  }
+
+  // One Chrome recognition session. Chrome may end a session on its own after a pause;
+  // then we open a new one and keep the words heard so far, so only our silence
+  // rule decides when the speaker has finished.
+  function openRecognition(gen, Rec) {
     var rec = new Rec();
     rec.lang = speechLang();
     rec.interimResults = true;
-    rec.continuous = false;
+    rec.continuous = true;
     rec.maxAlternatives = 5;
     rec.onresult = function (event) {
       if (gen !== listenGen) return;
@@ -1001,8 +1051,10 @@
           alternatives = readAlternatives(results[i]);
         } else interim += piece;
       }
-      if (finalCount !== 1) alternatives = [];
-      liveUtterance = { final: finalText, interim: interim, alternatives: alternatives };
+      if (finalCount !== 1 || heardBefore) alternatives = [];
+      var joined = heardBefore ? (heardBefore + " " + finalText).trim() : finalText;
+      liveUtterance = { final: joined, interim: interim, alternatives: alternatives };
+      if ((finalText + interim).trim()) armSilence(gen, SILENCE_MS);
       renderMessages();
       paintStrip();
     };
@@ -1011,17 +1063,34 @@
       var reason = event && event.error;
       if (reason === "not-allowed" || reason === "service-not-allowed") abortListen(gen, true);
     };
-    rec.onend = function () { onRecognitionEnd(gen); };
+    rec.onend = function () {
+      if (gen !== listenGen) return;
+      if (!listenDone && listening && listenRestarts < 6) {
+        listenRestarts += 1;
+        heardBefore = heardText();
+        if (liveUtterance) liveUtterance = { final: heardBefore, interim: "", alternatives: [] };
+        openRecognition(gen, Rec);
+        return;
+      }
+      onRecognitionEnd(gen);
+    };
     recognition = rec;
     try {
       rec.start();
     } catch (error) {
+      if (listenRestarts > 0) {
+        listenDone = true;
+        onRecognitionEnd(gen);
+        return;
+      }
       showToast(null, "noVoice");
       abortListen(gen);
     }
   }
 
   function stopMic() {
+    listenDone = true;
+    clearListenTimers();
     if (recognition) {
       try { recognition.stop(); } catch (error) { onRecognitionEnd(listenGen); }
       return;
@@ -1040,6 +1109,7 @@
   }
 
   function dropListen() {
+    clearListenTimers();
     listenGen += 1;
     listening = false;
     listenAuto = false;

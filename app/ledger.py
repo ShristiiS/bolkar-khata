@@ -607,6 +607,12 @@ def save_purchase(conn, body) -> dict:
     total, unit_cp, problem = _purchase_cost(body, item, qty, label)
     if problem:
         return problem
+    new_sp = None
+    if _provided(body, "sp"):
+        new_sp = _positive(body.get("sp"))
+        if new_sp is None:
+            return _ask("sp", f"{label} ek ka bechne ka daam kitna?")
+        new_sp = money(new_sp)
 
     supplier = _find(conn, "suppliers", supplier_name)
     if supplier is None:
@@ -622,7 +628,8 @@ def save_purchase(conn, body) -> dict:
     if item is None:
         if not _accept_price_ok(body):
             problem = _guard_price_change(
-                item_name, None, None, new_cp=unit_cp, new_sp=None, set_cp=True, set_sp=False,
+                item_name, None, None, new_cp=unit_cp, new_sp=new_sp,
+                set_cp=True, set_sp=new_sp is not None,
             )
             if problem:
                 return problem
@@ -637,7 +644,7 @@ def save_purchase(conn, body) -> dict:
         if not _accept_price_ok(body):
             problem = _guard_price_change(
                 item["name"], item["cp"], item["sp"],
-                new_cp=unit_cp, new_sp=None, set_cp=True, set_sp=False,
+                new_cp=unit_cp, new_sp=new_sp, set_cp=True, set_sp=new_sp is not None,
             )
             if problem:
                 return problem
@@ -651,6 +658,8 @@ def save_purchase(conn, body) -> dict:
             )
 
     conn.execute("UPDATE items SET cp = ? WHERE id = ?", (unit_cp, item_id))
+    if new_sp is not None:
+        conn.execute("UPDATE items SET sp = ? WHERE id = ?", (new_sp, item_id))
     change = _apply_stock(conn, item_id, stored_name, before, qty)
     cur = conn.execute(
         """
@@ -662,7 +671,9 @@ def save_purchase(conn, body) -> dict:
     return _saved(
         "purchases",
         cur.lastrowid,
-        f"{supplier_name} se {_fmt(qty)} {stored_name} kharida, {_fmt(total)} rupaye, {paid}.",
+        f"{supplier_name} se {_fmt(qty)} {stored_name} kharida, {_fmt(total)} rupaye "
+        f"({_fmt(unit_cp)} ek ka), {paid}."
+        + (f" Bechne ka daam {_fmt(new_sp)}." if new_sp is not None else ""),
         [change],
     )
 
