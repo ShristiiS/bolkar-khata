@@ -6,6 +6,7 @@ running and the model is already in memory.
 """
 
 import copy
+from datetime import datetime
 import difflib
 import json
 import os
@@ -17,6 +18,9 @@ from urllib.request import Request, urlopen
 
 from app.calc import customer_detail, money, supplier_detail
 from app.ledger import (
+    _guard_price_change,
+    _prior_sale_for_return,
+    average_cost,
     create_item,
     save_expense,
     save_purchase,
@@ -177,16 +181,23 @@ def _understand(conn, body) -> dict:
         return filled
     tab = body.get("tab") if body.get("tab") in TABS else "bolo"
     alternatives = _clean_alternatives(body.get("alternatives"))
+    open_party = _open_party(body.get("open"))
+    if open_party:
+        context = dict(context or {})
+        context["open_party"] = open_party
     parsed, engine = _cloud_parse(conn, text, tab, context, alternatives)
     if isinstance(parsed, dict) and parsed.get("_wait"):
         return _wait_result(parsed["_wait"])
     if parsed is not None:
-        parsed = _stock_not_purchase(parsed, tab, context)
+        parsed = _with_open_party(parsed, open_party)
+        parsed = _stock_not_purchase(parsed, tab, context, conn)
+        _remember_words(parsed, text)
         return _decide(conn, _hold_disputed(parsed, alternatives), engine or "free", entry_id)
     if _model_in_memory():
         parsed = _local_parse(conn, text, tab, context, alternatives)
         if parsed is not None:
-            parsed = _stock_not_purchase(parsed, tab, context)
+            parsed = _with_open_party(parsed, open_party)
+            parsed = _stock_not_purchase(parsed, tab, context, conn)
             return _decide(conn, _hold_disputed(parsed, alternatives), "local", entry_id)
     return {"status": "ai_not_ready", "reply": BOTH_FAIL, "ai_error": _free_error or "unavailable"}
 
@@ -573,6 +584,11 @@ def _instructions() -> str:
         "It may contain mishearings and English sound-alike words. "
         'Example: "poor dude" means "four doodh", and "bacha" may mean "becha". '
         "Recover the intended meaning using the lists in the user message.\n"
+        "SUPPLIER_PAYMENT = money given to a supplier for goods bought earlier (paying dues), "
+        "with no goods coming in now. PURCHASE = goods coming in (an item and a quantity). "
+        "EXPENSE = money spent on running the shop (rent, bijli, salary, chai). "
+        "UDHAAR_GOT = money a customer pays back. If money was given and it is unclear which of these it is, "
+        "ask: 'Ye 100 rupaye kiske liye: supplier ka baaki chukaya, naya maal aaya, ya dukaan ka kharcha?'\n"
         "PURCHASE means buying stock FROM A SUPPLIER: use it only when a supplier is named "
         "(e.g. Lala company se liya) or the current tab is purchases. "
         "Adding goods to stock without a supplier (naya saaman, stock aaya, 10 aur aaye, stock mein daalo) is STOCK_ADD. "
@@ -603,11 +619,13 @@ def _instructions() -> str:
         "sp = selling price of ONE item (what the shop sells one for). "
         "price = selling price of ONE item on a SALE or UDHAAR_GAVE, and cost of ONE item on a PURCHASE.\n"
         "If the money is said per piece (ek ka, ek ke, har ek, per piece, ek ka daam, एक का, प्रति), "
-        "it is a per-item value (cp, sp or price), NOT total. "
+        "it is a per-item value (cp, sp or price), NOT total, and 'ek ka' is never the quantity. "
         "If the money is said for the whole lot (100 ke, 100 mein, 100 ka maal, 100 diye, kul 100), it is total. "
         "On a PURCHASE, the cost goes in cp (per item) or total (whole lot); "
         "if they also say what they will sell it for (bechenge, bechne ka, selling), put that in sp. "
         "Never put the same amount in two fields.\n"
+        "If the user says a price on a SALE, UDHAAR_GAVE or RETURN, use it for that entry even when it "
+        "differs from the list price in Items (a one-time price). Do not ask about it.\n"
         "On a RETURN, if they say which customer brought it back (e.g. Ramesh ne wapas kiya), "
         "put that name in customer. "
         "On a RETURN, if they say a refund amount in rupees, put that TOTAL refund "
@@ -661,11 +679,22 @@ def _user_prompt(conn, text, tab, context, alternatives) -> str:
         f"Transcript: {text}\n"
         f"{_guess_block(alternatives)}"
         f"Current tab (hint only): {tab}\n"
+        f"{_open_line(context)}"
         f"Pending question: {pending}\n"
         f"Known fields: {known}\n"
         f"Items (name, qty, cp, sp, supplier):\n{items}\n"
         f"Customers (name, balance, pending udhaar items):\n{customers}\n"
         f"Suppliers (name, dues, items):\n{suppliers}\n"
+    )
+
+
+def _open_line(context) -> str:
+    party = (context or {}).get("open_party") if isinstance(context, dict) else None
+    if not party:
+        return ""
+    return (
+        f"Open page: {party['kind']} {party['name']}. If no {party['kind']} is named, "
+        f"the user means {party['name']}.\n"
     )
 
 
@@ -894,7 +923,8 @@ def _required(entry) -> list:
         missing.append("customer")
     if intent in ("PURCHASE", "SUPPLIER_PAYMENT") and not fields.get("supplier"):
         missing.append("supplier")
-    if intent in ("UDHAAR_GOT", "SUPPLIER_PAYMENT", "EXPENSE") and _amount(fields) is None:
+    # Money received / paid with no amount means "all of it": handled later with a confirm.
+    if intent == "EXPENSE" and _amount(fields) is None:
         missing.append("total")
     if intent == "EXPENSE" and not fields.get("category"):
         missing.append("category")
@@ -909,7 +939,12 @@ def _needs_confirm(entry, items, customers, suppliers) -> bool:
     if entry["confidence"] < 0.7:
         return True
     fields = entry["fields"]
-    if fields.get("item") and _exact(fields.get("item"), items) is None:
+    if (
+        fields.get("item") and _exact(fields.get("item"), items) is None
+        and entry.get("intent") not in ("SALE", "UDHAAR_GAVE", "RETURN")
+    ):
+        # (Selling / giving / returning an item not in stock is refused with a clear
+        # message later, so there is nothing to confirm.)
         return True
     if fields.get("against_item") and _exact(fields.get("against_item"), items) is None:
         return True
@@ -974,7 +1009,42 @@ def _to_stock_add(entry) -> None:
         fields.pop(key, None)
 
 
-def _price_not_stock(entry) -> None:
+def _money_only_payment(entry) -> None:
+    """A "purchase" with only money (no item, no quantity) is paying a supplier, not goods coming in."""
+    if entry.get("intent") != "PURCHASE":
+        return
+    fields = entry.get("fields") or {}
+    if fields.get("item") or fields.get("qty") is not None:
+        return
+    money_said = None
+    for key in ("total", "paid_now", "price", "cp"):
+        if fields.get(key) is not None:
+            money_said = fields[key]
+            break
+    if money_said is None:
+        return
+    entry["intent"] = "SUPPLIER_PAYMENT"
+    for key in ("paid_now", "price", "cp", "sp", "paid", "stock_to"):
+        fields.pop(key, None)
+    fields["total"] = money_said
+
+
+def _new_item_price(entry, tab, known_items) -> None:
+    """Prices for an item that is NOT in the list yet: it is a new item coming in,
+    not a price change (a price change needs an existing item). It then asks "Kitne?"."""
+    if known_items is None or entry.get("intent") != "PRICE_CHANGE":
+        return
+    fields = entry.get("fields") or {}
+    if not fields.get("item") or _exact(fields["item"], known_items):
+        return
+    if fields.get("cp") is None and fields.get("price") is not None and tab == "purchases":
+        fields["cp"] = fields.pop("price")
+    elif fields.get("sp") is None and fields.get("price") is not None:
+        fields["sp"] = fields.pop("price")
+    entry["intent"] = "PURCHASE" if tab == "purchases" else "STOCK_ADD"
+
+
+def _price_not_stock(entry, known_items=None) -> None:
     """Only a price / alert was said, no quantity and no supplier
     (e.g. "biscuit kharidne ka daam 5 rupaye"): that is a price change, not goods coming in."""
     if entry.get("intent") not in ("PURCHASE", "STOCK_ADD"):
@@ -984,6 +1054,8 @@ def _price_not_stock(entry) -> None:
         return
     if not fields.get("item"):
         return
+    if known_items is not None and not _exact(fields["item"], known_items):
+        return  # a new item needs a quantity, so it stays stock / kharid (asks "Kitne?")
     if entry.get("intent") == "PURCHASE":
         if fields.get("cp") is None and fields.get("price") is not None:
             fields["cp"] = fields.pop("price")
@@ -994,15 +1066,93 @@ def _price_not_stock(entry) -> None:
     entry["intent"] = "PRICE_CHANGE"
 
 
-def _stock_not_purchase(parsed, tab, context):
+def _remember_words(parsed, text) -> None:
+    """Keep the spoken sentence with a payment, so "chini 60 wale ke 500 diye" can pick the
+    cheeni-60 row by itself when there are several rows."""
+    for entry in (parsed or {}).get("entries") or []:
+        if isinstance(entry, dict) and entry.get("intent") in ("SUPPLIER_PAYMENT", "UDHAAR_GOT"):
+            entry.setdefault("fields", {})["_said"] = text
+
+
+def _open_party(raw):
+    if not isinstance(raw, dict):
+        return None
+    kind = raw.get("kind")
+    name = " ".join(str(raw.get("name") or "").split())
+    if kind not in ("supplier", "customer") or not name:
+        return None
+    return {"kind": kind, "name": name}
+
+
+_PARTY_INTENTS = {
+    "supplier": ("PURCHASE", "SUPPLIER_PAYMENT"),
+    "customer": ("UDHAAR_GAVE", "UDHAAR_GOT"),
+}
+
+
+def _with_open_party(parsed, open_party):
+    """On a supplier's / customer's own page, an entry that names nobody means that person."""
+    if not open_party or not isinstance(parsed, dict):
+        return parsed
+    key = open_party["kind"]
+    for entry in parsed.get("entries") or []:
+        if not isinstance(entry, dict) or entry.get("intent") not in _PARTY_INTENTS[key]:
+            continue
+        fields = entry.setdefault("fields", {})
+        if not fields.get(key):
+            fields[key] = open_party["name"]
+    parsed["missing"] = [
+        m for m in parsed.get("missing") or []
+        if not (isinstance(m, dict) and m.get("field") == key)
+    ]
+    return parsed
+
+
+def _trust_spoken_price(parsed) -> None:
+    """A price the user said on a sale / udhaar / return is used as said (for that entry only).
+    Drop any AI question that doubts it because it differs from the list price."""
+    entries = [e for e in parsed.get("entries") or [] if isinstance(e, dict)]
+    said_price = any(
+        e.get("intent") in ("SALE", "UDHAAR_GAVE", "RETURN")
+        and any((e.get("fields") or {}).get(k) is not None for k in ("price", "total", "amount"))
+        for e in entries
+    )
+    if not said_price:
+        return
+    parsed["missing"] = [
+        m for m in parsed.get("missing") or []
+        if not (isinstance(m, dict) and m.get("field") in ("price", "sp", "total", "amount"))
+    ]
+
+
+def _payment_questions_by_code(parsed) -> None:
+    """For money paid / received, the app itself asks which row and how much (with buttons).
+    Drop the AI's own questions about that; keep only a missing name question."""
+    entries = [e for e in parsed.get("entries") or [] if isinstance(e, dict)]
+    if not entries or not all(e.get("intent") in ("SUPPLIER_PAYMENT", "UDHAAR_GOT") for e in entries):
+        return
+    keep = []
+    for item in parsed.get("missing") or []:
+        field = item.get("field") if isinstance(item, dict) else None
+        if field in ("supplier", "customer") and not any(
+            (e.get("fields") or {}).get(field) for e in entries
+        ):
+            keep.append(item)
+    parsed["missing"] = keep
+
+
+def _stock_not_purchase(parsed, tab, context, conn=None):
     """Purchase only when a supplier is named, or on the Kharid tab.
     Anything else that adds goods is a plain stock entry (no supplier question)."""
     if not isinstance(parsed, dict):
         return parsed
     asked_supplier = isinstance(context, dict) and context.get("field") == "supplier"
+    known_items = _names(conn, "items") if conn is not None else None
     for entry in parsed.get("entries") or []:
         if isinstance(entry, dict):
-            _price_not_stock(entry)
+            _money_only_payment(entry)
+            _new_item_price(entry, tab, known_items)
+            _price_not_stock(entry, known_items)
         if not isinstance(entry, dict) or entry.get("intent") != "PURCHASE":
             continue
         fields = entry.get("fields") or {}
@@ -1011,6 +1161,8 @@ def _stock_not_purchase(parsed, tab, context):
         if tab == "purchases" and not asked_supplier:
             continue
         _to_stock_add(entry)
+    _payment_questions_by_code(parsed)
+    _trust_spoken_price(parsed)
     if isinstance(parsed.get("missing"), list):
         parsed["missing"] = [m for m in parsed["missing"] if m != "supplier"] if not any(
             isinstance(e, dict) and e.get("intent") == "PURCHASE" for e in parsed.get("entries") or []
@@ -1031,6 +1183,15 @@ def _take_answer(conn, text, context, entry_id):
             for entry in entries:
                 _to_stock_add(entry)
             return _save_all(conn, entries, entry_id, engine)
+    if word == "no" and context.get("field") == "total":
+        entries = copy.deepcopy(context.get("entries") or [])
+        if entries and all(e.get("intent") in ("UDHAAR_GOT", "SUPPLIER_PAYMENT") for e in entries):
+            # "Poora mil gaya / de diya?" -> nahi: ask how much instead of cancelling.
+            for entry in entries:
+                entry.setdefault("fields", {}).pop("total", None)
+            asked = _pending("ask", entries, "total", "Kitne rupaye?", engine)
+            asked["index"] = context.get("index", 0)
+            return {"status": "ask", "reply": "Kitne rupaye?", "context": asked, "engine": engine, "field": "total"}
     if word == "no":
         return {"status": "cancelled", "reply": CANCELLED, "engine": engine}
     phase = context.get("phase")
@@ -1083,6 +1244,17 @@ def _fill_pending(conn, text, context, entry_id):
         if not found:
             return None
         _write_pending_field(entries, context, field, found)
+    elif field == "price_choice":
+        price = _price_choice(text, context.get("choices") or [])
+        if price is None:
+            return _ask_choice_again(text, context)
+        _set_chosen_price(entries, context, price)
+    elif field == "against_id":
+        chosen = _match_choice(text, context.get("choices") or [])
+        if chosen is None:
+            # The AI cannot pick a row (it does not know them): ask again, never guess.
+            return _ask_choice_again(text, context)
+        _write_pending_field(entries, context, field, chosen)
     else:
         return None
     if phase == "check_price":
@@ -1091,6 +1263,109 @@ def _fill_pending(conn, text, context, entry_id):
             if field == "price":
                 (entry.get("fields") or {}).pop("sp", None)
     return _decide(conn, {"entries": entries, "missing": []}, _known_engine(context), entry_id)
+
+
+def _price_choice(text, choices):
+    """Returns a price per item (sale / udhaar) or a total (return), as the choice holds it."""
+    """Answer to "list price X hai, is baar Y mein?": a button, haan (= the said price),
+    or any one number (a different price)."""
+    said = " ".join(_digits(text).casefold().split())
+    for choice in choices:
+        if " ".join(str(choice.get("label") or "").casefold().split()) == said:
+            return choice.get("price", choice.get("total"))
+    if _yes_no(text) == "yes":
+        for choice in choices:
+            if choice.get("id") == "said":
+                return choice.get("price", choice.get("total"))
+    number = _only_number(text)
+    if number is not None and float(number) > 0:
+        return float(number)
+    return None
+
+
+def _set_chosen_price(entries, context, price) -> None:
+    index = context.get("index")
+    target = entries[index] if isinstance(index, int) and 0 <= index < len(entries) else entries[0]
+    fields = target.setdefault("fields", {})
+    if target.get("intent") == "RETURN":
+        # For a return the chosen number is the total refund.
+        fields.pop("price", None)
+        fields.pop("amount", None)
+        fields["total"] = price
+    else:
+        fields["price"] = price
+        fields.pop("total", None)
+        fields.pop("sp", None)
+    fields["price_said_ok"] = True
+
+
+def _ask_choice_again(text, context) -> dict:
+    """Answer did not pick one row. If it named an item that several rows share,
+    keep only those rows; then ask again with a hint."""
+    choices = list(context.get("choices") or [])
+    items = sorted({str(c.get("item") or "") for c in choices if c.get("item")})
+    best, best_score = None, 0.0
+    for name in items:
+        score = _name_score(text, name)
+        if score > best_score:
+            best, best_score = name, score
+    narrowed = [c for c in choices if best and best_score >= 0.6 and c.get("item") == best]
+    if len(narrowed) > 1:
+        choices = narrowed
+        question = (
+            f"{len(choices)} hisaab {_short(best)} ke hain. Kaunsa? "
+            "Button dabaiye, ya date ya baaki rakam boliye."
+        )
+    else:
+        question = "Kaunsa hisaab? Button dabaiye, ya saaman, date ya baaki rakam boliye."
+    asked = copy.deepcopy(context)
+    asked["choices"] = choices
+    asked["question"] = question
+    asked["phase"] = "ask"
+    if context.get("field") == "price_choice":
+        question = "Kis daam mein? Button dabaiye ya daam boliye."
+        asked["question"] = question
+        asked["choices"] = list(context.get("choices") or [])
+    return {
+        "status": "ask",
+        "reply": question,
+        "context": asked,
+        "engine": _known_engine(context),
+        "field": asked.get("field") or "against_id",
+    }
+
+
+def _match_choice(text, choices):
+    """Which listed entry the answer means: the button label itself, or one number
+    that matches exactly one entry's baaki amount or date."""
+    said = " ".join(_digits(text).casefold().split())
+    for choice in choices:
+        if " ".join(str(choice.get("label") or "").casefold().split()) == said:
+            return choice.get("id")
+    items = sorted({str(c.get("item") or "") for c in choices if c.get("item")})
+    named = _close_name(text, items) if items else None
+    if not named and items:
+        scored = sorted(((_name_score(text, n), n) for n in items), reverse=True)
+        if scored[0][0] >= 0.6 and (len(scored) == 1 or scored[0][0] - scored[1][0] >= 0.15):
+            named = scored[0][1]
+    if named:
+        hits = [c for c in choices if c.get("item") == named]
+        if len(hits) == 1:
+            return hits[0].get("id")
+    numbers = [float(n) for n in re.findall(r"\d+(?:\.\d+)?", said)]
+    for number in numbers:
+        hits = []
+        for c in choices:
+            same_amount = abs(float(c.get("baaki") or 0) - number) < 1e-6
+            same_day = float(number).is_integer() and re.search(
+                rf"(?:^|· ){int(number)} [A-Za-z]{{3}}\b", str(c.get("label") or "")
+            )
+            same_qty = c.get("qty") is not None and abs(float(c.get("qty") or 0) - number) < 1e-6
+            if same_amount or same_day or same_qty:
+                hits.append(c)
+        if len(hits) == 1:
+            return hits[0].get("id")
+    return None
 
 
 def _write_pending_field(entries, context, field, value) -> None:
@@ -1246,6 +1521,8 @@ def _interrupted(outcome, entries, index, engine) -> dict:
     context = _pending(phase, stored, field, question, engine)
     context["fields"] = dict(stored[index]["fields"])
     context["index"] = index
+    if outcome.get("choices"):
+        context["choices"] = outcome["choices"]
     if status == "check_price":
         for key in ("old", "new", "item", "field"):
             if outcome.get(key) is not None:
@@ -1297,7 +1574,93 @@ def _run_move(conn, intent, fields, entry_id, save, body_for) -> dict:
         return _plain_ask(intent, fields, "item", "Kaunsa saaman?")
     if fields.get("qty") is None:
         return _plain_ask(intent, fields, "qty", f"Kitne {_short(fields['item'])}?")
+    if intent == "SALE":
+        asked = _ask_if_off_list(conn, intent, fields)
+        if asked is not None:
+            return asked
+    if intent == "RETURN":
+        asked = _ask_if_off_refund(conn, fields)
+        if asked is not None:
+            return asked
     return _from_ledger(conn, intent, fields, entry_id, save(conn, body_for(fields)))
+
+
+def _ask_if_off_refund(conn, fields):
+    """A refund amount said for a return that differs from what the item last sold for
+    (or its list price): ask once before using it."""
+    if fields.get("price_said_ok"):
+        return None
+    qty = float(fields.get("qty") or 0)
+    said_total = _amount(fields)
+    if said_total is None and fields.get("price") is not None and qty:
+        said_total = float(fields["price"]) * qty
+    if said_total is None or qty <= 0:
+        return None
+    row = conn.execute(
+        "SELECT id, sp FROM items WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))", (fields["item"],),
+    ).fetchone()
+    if row is None:
+        return None
+    prior = _prior_sale_for_return(conn, row["id"])
+    if prior is not None:
+        unit, where = prior["unit_price"], "pichhli baar"
+    elif row["sp"] is not None and float(row["sp"]) > 0:
+        unit, where = float(row["sp"]), "list mein"
+    else:
+        return None
+    usual = float(money(unit * qty))
+    said_total = float(money(float(said_total)))
+    if abs(usual - said_total) < 0.005:
+        return None
+    question = (
+        f"{_short(fields['item'])} {where} ₹{_say(unit)} ek ka tha "
+        f"({_say(qty)} ka ₹{_say(usual)}). Is baar ₹{_say(said_total)} wapas dena hai? "
+        "(Koi aur rakam ho to boliye.)"
+    )
+    asked = _plain_ask("RETURN", fields, "price_choice", question)
+    asked["choices"] = [
+        {"id": "said", "label": f"Haan, ₹{_say(said_total)}", "total": said_total},
+        {"id": "list", "label": f"₹{_say(usual)} wapas", "total": usual},
+    ]
+    return asked
+
+
+def _spoken_unit(fields):
+    """The per-item price the user said (price, or total / qty), if any."""
+    if fields.get("price") is not None:
+        return float(fields["price"])
+    if fields.get("total") is not None and fields.get("qty"):
+        return float(money(float(fields["total"]) / float(fields["qty"])))
+    return None
+
+
+def _ask_if_off_list(conn, intent, fields):
+    """A price said while selling / giving udhaar that differs from the list price:
+    ask once before using it (Chrome can mishear numbers). The list price never changes."""
+    if fields.get("price_said_ok"):
+        return None
+    said = _spoken_unit(fields)
+    if said is None:
+        return None
+    row = conn.execute(
+        "SELECT sp FROM items WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))", (fields["item"],),
+    ).fetchone()
+    if row is None or row["sp"] is None or float(row["sp"]) <= 0:
+        return None
+    listed = float(row["sp"])
+    if abs(said - listed) < 0.005:
+        return None
+    verb = "dena" if intent == "UDHAAR_GAVE" else "bechna"
+    question = (
+        f"{_short(fields['item'])} ki list price ₹{_say(listed)} hai. "
+        f"Is baar ₹{_say(said)} mein {verb} hai? (Koi aur daam ho to boliye.)"
+    )
+    asked = _plain_ask(intent, fields, "price_choice", question)
+    asked["choices"] = [
+        {"id": "said", "label": f"Haan, ₹{_say(said)}", "price": said},
+        {"id": "list", "label": f"List wala ₹{_say(listed)}", "price": listed},
+    ]
+    return asked
 
 
 def _sale_body(fields) -> dict:
@@ -1343,6 +1706,9 @@ def _run_gave(conn, fields, entry_id) -> dict:
         return _plain_ask("UDHAAR_GAVE", fields, "item", "Kaunsa saaman?")
     if fields.get("qty") is None:
         return _plain_ask("UDHAAR_GAVE", fields, "qty", f"Kitne {_short(fields['item'])}?")
+    asked = _ask_if_off_list(conn, "UDHAAR_GAVE", fields)
+    if asked is not None:
+        return asked
     body = {"customer": fields["customer"], "item": fields["item"], "qty": fields["qty"]}
     _put_price(body, fields)
     _put_price_ok(body, fields)
@@ -1350,16 +1716,17 @@ def _run_gave(conn, fields, entry_id) -> dict:
 
 
 def _run_got(conn, fields, entry_id) -> dict:
-    amount = _amount(fields)
     if not fields.get("customer"):
         return _plain_ask("UDHAAR_GOT", fields, "customer", "Kiska udhaar?")
+    picked = _pick_entry(conn, "UDHAAR_GOT", fields, "customer")
+    if picked is not None:
+        return picked
+    amount = _amount(fields)
     if amount is None:
-        return _plain_ask("UDHAAR_GOT", fields, "total", "Kitne rupaye?")
+        return _ask_full_amount(conn, "UDHAAR_GOT", fields, "customer")
     body = {"customer": fields["customer"], "amount": amount}
-    against = _pending_udhaar(conn, fields["customer"], fields.get("against_item") or fields.get("item"))
-    if against:
-        body["against_id"] = against
-        fields["against_id"] = against
+    if fields.get("against_id"):
+        body["against_id"] = fields["against_id"]
     return _from_ledger(conn, "UDHAAR_GOT", fields, entry_id, save_udhaar_got(conn, body))
 
 
@@ -1400,6 +1767,14 @@ def _run_purchase(conn, fields, entry_id) -> dict:
         outcome["reply"] = reply
         outcome["fields"] = fields
         return outcome
+    if paid_now is not None and bill is not None and float(paid_now) > float(bill) + 0.01:
+        asked = dict(fields)
+        asked["paid_now"] = bill
+        return _plain_ask(
+            "PURCHASE", asked, "paid_now",
+            f"Bill sirf ₹{_say(bill)} hai. ₹{_say(bill)} diye?",
+            "confirm",
+        )
     if paid_now is not None and bill is not None and float(paid_now) + 0.01 >= float(bill):
         fields["paid"] = "paid"
         fields["total"] = bill
@@ -1427,18 +1802,117 @@ def _save_purchase_row(conn, fields, entry_id) -> dict:
 
 
 def _run_payment(conn, fields, entry_id) -> dict:
-    amount = _amount(fields)
     if not fields.get("supplier"):
         return _plain_ask("SUPPLIER_PAYMENT", fields, "supplier", "Kis supplier ko?")
+    picked = _pick_entry(conn, "SUPPLIER_PAYMENT", fields, "supplier")
+    if picked is not None:
+        return picked
+    amount = _amount(fields)
     if amount is None:
-        return _plain_ask("SUPPLIER_PAYMENT", fields, "total", "Kitne rupaye?")
+        return _ask_full_amount(conn, "SUPPLIER_PAYMENT", fields, "supplier")
     body = {"supplier": fields["supplier"], "amount": amount}
     against = fields.get("against_id")
-    if not against and fields.get("against_item"):
-        against = _pending_purchase(conn, fields["supplier"], fields["against_item"])
     if against:
         body["against_id"] = against
     return _from_ledger(conn, "SUPPLIER_PAYMENT", fields, entry_id, save_supplier_payment(conn, body))
+
+
+def _open_rows(conn, party_key, party_name, item_name=None) -> list:
+    """Unpaid udhaar entries of a customer / unpaid purchases of a supplier, oldest first."""
+    table = "customers" if party_key == "customer" else "suppliers"
+    row = conn.execute(
+        f"SELECT id FROM {table} WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))", (party_name,),
+    ).fetchone()
+    if row is None:
+        return []
+    if party_key == "customer":
+        detail = customer_detail(conn, row["id"]) or {}
+        rows = detail.get("rows") or []
+    else:
+        detail = supplier_detail(conn, row["id"]) or {}
+        rows = detail.get("purchases") or []
+    open_rows = [
+        r for r in rows
+        if float(r.get("baaki") or 0) > 0
+        and (item_name is None or _exact(item_name, [r.get("item_name") or ""]))
+    ]
+    open_rows.sort(key=lambda r: (r.get("created_at") or "", r["id"]))
+    return open_rows
+
+
+def _row_label(row) -> str:
+    when = ""
+    created = str(row.get("created_at") or "")[:16]
+    if created:
+        try:
+            stamp = datetime.strptime(created, "%Y-%m-%dT%H:%M")
+            when = stamp.strftime("%d %b %I:%M %p").lstrip("0").replace(" 0", " ")
+        except ValueError:
+            when = created[:10]
+    what = _short(row.get("item_name") or "")
+    if row.get("qty"):
+        what = f"{what} {_say(row.get('qty'))}".strip()
+    parts = [p for p in (what, when, f"₹{_say(row.get('baaki'))} baaki") if p]
+    return " · ".join(parts)
+
+def _pick_entry(conn, intent, fields, party_key):
+    """More than one unpaid row for this person (same or different items, same or different
+    prices): ask which row the money is for, instead of picking one silently."""
+    said = fields.pop("_said", None)
+    if fields.get("against_id"):
+        return None
+    item = fields.get("against_item") or (fields.get("item") if party_key == "customer" else None)
+    rows = _open_rows(conn, party_key, fields[party_key], item) if item else []
+    if item and not rows:
+        item = None  # named item has nothing pending: choose among all open rows
+    if not item:
+        rows = _open_rows(conn, party_key, fields[party_key])
+    if not rows:
+        return None
+    if len(rows) == 1:
+        fields["against_id"] = rows[0]["id"]
+        return None
+    choices = [
+        {"id": r["id"], "label": _row_label(r), "baaki": r.get("baaki"),
+         "item": r.get("item_name"), "qty": r.get("qty")}
+        for r in rows
+    ]
+    if said:
+        amount = _amount(fields)
+        words = _digits(said)
+        if amount is not None:
+            words = re.sub(rf"(?<![\d.]){re.escape(_say(amount))}(?![\d.])", " ", words)
+        found = _match_choice(words, choices)
+        if found is not None:
+            fields["against_id"] = found
+            return None
+    asked = _plain_ask(
+        intent, fields, "against_id",
+        f"{fields[party_key]} ke {len(rows)} hisaab baaki hain. Kaunsa?",
+    )
+    asked["choices"] = choices
+    return asked
+
+
+def _ask_full_amount(conn, intent, fields, party_key):
+    """No amount said ("paise de diye"): offer the full amount still owed, and confirm."""
+    name = fields[party_key]
+    if fields.get("against_id"):
+        rows = [r for r in _open_rows(conn, party_key, name) if r["id"] == fields["against_id"]]
+        owed = money(sum(float(r.get("baaki") or 0) for r in rows))
+        what = f"{name} ka {_short(rows[0].get('item_name') or '')} wala" if rows else name
+    else:
+        owed = money(sum(float(r.get("baaki") or 0) for r in _open_rows(conn, party_key, name)))
+        what = f"{name} ka kul"
+    if owed <= 0:
+        return _plain_ask(intent, fields, "total", f"{name} ka koi baaki nahi hai.")
+    asked = dict(fields)
+    asked["total"] = owed
+    return _plain_ask(
+        intent, asked, "total",
+        f"{what} ₹{_say(owed)} baaki hai. Poora {'mil gaya' if party_key == 'customer' else 'de diya'}?",
+        "confirm",
+    )
 
 
 def _run_expense(conn, fields, entry_id) -> dict:
@@ -1500,7 +1974,7 @@ def _add_to_existing(conn, fields, entry_id) -> dict:
     if only_settings and all(fields.get(key) is None for key in ("cp", "sp", "low_alert")):
         return _plain_ask("STOCK_ADD", fields, "qty", f"Kitna {_short(name)} aaya?")
     row = conn.execute(
-        "SELECT id, qty FROM items WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))", (name,),
+        "SELECT id, qty, cp, sp FROM items WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))", (name,),
     ).fetchone()
     if row is None:
         return _plain_ask("STOCK_ADD", fields, "item", f"{name} list mein nahi hai.")
@@ -1516,7 +1990,20 @@ def _add_to_existing(conn, fields, entry_id) -> dict:
     else:
         body = {}
     if fields.get("cp") is not None:
-        body["cp"] = fields["cp"]
+        if fields.get("qty") is not None and fields.get("stock_to") is None:
+            # More stock came in at this cost: average it with what is on the shelf.
+            if not fields.get("price_ok"):
+                problem = _guard_price_change(
+                    name, row["cp"], row["sp"], new_cp=fields["cp"],
+                    new_sp=fields.get("sp"), set_cp=True, set_sp=fields.get("sp") is not None,
+                    incoming=True,
+                )
+                if problem:
+                    return _from_ledger(conn, "STOCK_ADD", fields, entry_id, problem)
+            body["cp"] = average_cost(before, row["cp"], fields["qty"], fields["cp"])
+            body["price_ok"] = True
+        else:
+            body["cp"] = fields["cp"]
     if fields.get("sp") is not None:
         body["sp"] = fields["sp"]
     if fields.get("low_alert") is not None:
@@ -1730,10 +2217,13 @@ def _reply(conn, intent, fields, result) -> str:
         dues = _supplier_dues(conn, fields.get("supplier"))
         return f"{fields.get('supplier')} ko {_say(row['amount'])} diye. Baaki {_say(dues)}."
     if intent == "RETURN":
-        row = conn.execute("SELECT qty FROM returns WHERE id = ?", (result["id"],)).fetchone()
+        row = conn.execute("SELECT qty, amount FROM returns WHERE id = ?", (result["id"],)).fetchone()
         if fields.get("customer") and result.get("message"):
             return f"{result['message']} Stock {_say(left)} hua."
-        return f"{_say(row['qty'])} {_short(fields.get('item'))} wapas aaya. Stock {_say(left)} hua."
+        return (
+            f"{_say(row['qty'])} {_short(fields.get('item'))} wapas aaya, "
+            f"₹{_say(row['amount'])} wapas diye. Stock {_say(left)} hua."
+        )
     row = conn.execute(
         "SELECT category, amount FROM expenses WHERE id = ?", (result["id"],),
     ).fetchone()
@@ -1816,7 +2306,7 @@ def _fallback_question(field, entry) -> str:
     if field == "customer":
         return "Kiska naam?"
     if field == "supplier":
-        return "Kis supplier se?"
+        return "Kis supplier ko diye?" if entry.get("intent") == "SUPPLIER_PAYMENT" else "Kis supplier se?"
     if field in ("total", "amount", "paid_now"):
         return "Kitne rupaye?"
     if field == "paid":

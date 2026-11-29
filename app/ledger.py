@@ -67,7 +67,11 @@ def _unknown(field: str, name: str) -> dict:
         "status": "unknown",
         "field": field,
         "name": name,
-        "question": f"{name} list mein nahi hai.",
+        "question": (
+            f"{name} stock mein nahi hai. Kaunsa saaman? "
+            "(Naya saaman pehle Stock ya Kharid mein jodiye.)"
+            if field == "item" else f"{name} list mein nahi hai."
+        ),
     }
 
 
@@ -143,7 +147,7 @@ def _return_room(conn, item_id: int, exclude_id: int | None):
     return sold_n, allowed
 
 
-def _not_enough(name: str, available, asked) -> dict:
+def _not_enough(name: str, available, asked, verb: str = "bechna") -> dict:
     have = _fmt(available)
     need = _fmt(asked)
     return {
@@ -151,7 +155,7 @@ def _not_enough(name: str, available, asked) -> dict:
         "item": name,
         "available": _num(available),
         "asked": _num(asked),
-        "question": f"Stock mein sirf {have} {name} hai, {need} nahi. {have} bechna hai?",
+        "question": f"Stock mein sirf {have} {name} hai, {need} nahi. {have} {verb} hai?",
     }
 
 
@@ -223,7 +227,10 @@ def _selling_price(body: dict, item):
         price = _positive(body.get("price"))
         if price is None:
             return None, False, _ask("sp", question)
-        return money(price), True, None
+        # A price said while selling is for this sale only. It becomes the list price
+        # only when the item has no selling price yet.
+        has_list_price = item["sp"] is not None and float(item["sp"]) > 0
+        return money(price), not has_list_price, None
     if item["sp"] is not None and float(item["sp"]) > 0:
         return money(item["sp"]), False, None
     return None, False, _ask("sp", question)
@@ -274,7 +281,8 @@ def _price_set(value) -> bool:
         return False
 
 
-def _guard_price_change(item_name, old_cp, old_sp, new_cp=None, new_sp=None, set_cp=False, set_sp=False):
+def _guard_price_change(item_name, old_cp, old_sp, new_cp=None, new_sp=None, set_cp=False, set_sp=False,
+                        incoming=False):
     """Block odd cp/sp changes unless price_ok is set. Returns check_price dict or None."""
     touch_cp = bool(set_cp and new_cp is not None and _different(old_cp, new_cp))
     touch_sp = bool(set_sp and new_sp is not None and _different(old_sp, new_sp))
@@ -287,6 +295,7 @@ def _guard_price_change(item_name, old_cp, old_sp, new_cp=None, new_sp=None, set
     if touch_cp and eff_sp is not None and float(new_cp) > float(eff_sp) + 1e-9:
         return _check_price_result(
             item_name, "cp", old_cp, new_cp, reason="cp_above_sp", other_sp=eff_sp,
+            incoming=incoming,
         )
     if touch_sp and eff_cp is not None and float(new_sp) < float(eff_cp) - 1e-9:
         return _check_price_result(
@@ -296,7 +305,7 @@ def _guard_price_change(item_name, old_cp, old_sp, new_cp=None, new_sp=None, set
         old = float(old_cp)
         fresh = float(new_cp)
         if fresh > old * 2 + 1e-9 or fresh < old / 2 - 1e-9:
-            return _check_price_result(item_name, "cp", old_cp, new_cp, reason="jump")
+            return _check_price_result(item_name, "cp", old_cp, new_cp, reason="jump", incoming=incoming)
     if touch_sp and _price_set(old_sp):
         old = float(old_sp)
         fresh = float(new_sp)
@@ -305,11 +314,20 @@ def _guard_price_change(item_name, old_cp, old_sp, new_cp=None, new_sp=None, set
     return None
 
 
-def _check_price_result(item_name, field, old_value, new_value, reason, other_cp=None, other_sp=None):
+def _check_price_result(item_name, field, old_value, new_value, reason, other_cp=None, other_sp=None,
+                        incoming=False):
     name = item_name or "Saaman"
     new_n = _num(new_value)
     old_n = _num(old_value) if old_value is not None and _price_set(old_value) else None
-    if reason == "cp_above_sp":
+    if incoming and field == "cp" and reason == "cp_above_sp":
+        # New stock at this rate (the cost price itself becomes an average).
+        message = (
+            f"{name} ka naya maal ₹{new_n} ek ka aaya hai, jo bechne ke daam "
+            f"₹{_num(other_sp)} se zyada hai. Sahi hai?"
+        )
+    elif incoming and field == "cp" and reason == "jump":
+        message = f"{name} ka naya maal ₹{new_n} ek ka aaya hai (abhi kharid daam ₹{old_n} hai). Sahi hai?"
+    elif reason == "cp_above_sp":
         sp_n = _num(other_sp)
         if old_n is not None:
             message = (
@@ -426,7 +444,7 @@ def save_udhaar_gave(conn, body) -> dict:
     if problem:
         return problem
     if _short(item["qty"], qty):
-        return _not_enough(item["name"], item["qty"], qty)
+        return _not_enough(item["name"], item["qty"], qty, verb="dena")
     if not _accept_price_ok(body):
         problem = _guard_price_change(
             item["name"], item["cp"], item["sp"],
@@ -516,6 +534,8 @@ def save_udhaar_got(conn, body) -> dict:
     else:
         total_baaki = money(sum(row["baaki"] for row in before["rows"]))
         if amount > float(total_baaki) + 1e-9:
+            if total_baaki <= 0:
+                return _ask("amount", f"{customer['name']} ka koi baaki nahi hai.")
             return _ask("amount", f"{customer['name']} ka kul baaki sirf ₹{_fmt(total_baaki)} hai.")
     cur = conn.execute(
         """
@@ -645,6 +665,7 @@ def save_purchase(conn, body) -> dict:
             problem = _guard_price_change(
                 item["name"], item["cp"], item["sp"],
                 new_cp=unit_cp, new_sp=new_sp, set_cp=True, set_sp=new_sp is not None,
+                incoming=True,
             )
             if problem:
                 return problem
@@ -657,7 +678,9 @@ def save_purchase(conn, body) -> dict:
                 (supplier_id, item_id),
             )
 
-    conn.execute("UPDATE items SET cp = ? WHERE id = ?", (unit_cp, item_id))
+    old_cp = None if item is None else item["cp"]
+    average_cp = average_cost(before, old_cp, qty, unit_cp)
+    conn.execute("UPDATE items SET cp = ? WHERE id = ?", (average_cp, item_id))
     if new_sp is not None:
         conn.execute("UPDATE items SET sp = ? WHERE id = ?", (new_sp, item_id))
     change = _apply_stock(conn, item_id, stored_name, before, qty)
@@ -673,9 +696,22 @@ def save_purchase(conn, body) -> dict:
         cur.lastrowid,
         f"{supplier_name} se {_fmt(qty)} {stored_name} kharida, {_fmt(total)} rupaye "
         f"({_fmt(unit_cp)} ek ka), {paid}."
+        + (f" Average kharid daam ab {_fmt(average_cp)}." if _different(average_cp, unit_cp) else "")
         + (f" Bechne ka daam {_fmt(new_sp)}." if new_sp is not None else ""),
         [change],
     )
+
+
+def average_cost(old_qty, old_cp, new_qty, new_cp):
+    """Cost price after new stock comes in: the average of what is now on the shelf.
+    10 old @ 25 + 20 new @ 28 -> (250 + 560) / 30 = 27."""
+    old_qty = float(old_qty or 0)
+    if old_cp is None or float(old_cp) <= 0 or old_qty <= 0:
+        return money(new_cp)
+    total_qty = old_qty + float(new_qty)
+    if total_qty <= 0:
+        return money(new_cp)
+    return money((old_qty * float(old_cp) + float(new_qty) * float(new_cp)) / total_qty)
 
 
 def save_supplier_payment(conn, body) -> dict:
@@ -708,6 +744,8 @@ def save_supplier_payment(conn, body) -> dict:
     else:
         total_baaki = money(sum(row["baaki"] for row in before["purchases"]))
         if amount > float(total_baaki) + 1e-9:
+            if total_baaki <= 0:
+                return _ask("amount", f"{supplier['name']} ka koi baaki nahi hai.")
             return _ask("amount", f"{supplier['name']} ka kul baaki sirf ₹{_fmt(total_baaki)} hai.")
     cur = conn.execute(
         """
@@ -842,9 +880,10 @@ def save_return(conn, body) -> dict:
 
 
 def _return_from_udhaar(conn, body, customer, item, qty):
-    """Item came back from a customer who has not paid for it yet:
-    lower that customer's udhaar instead of giving money back (no profit change).
-    Returns None when there is no unpaid udhaar of this item that can take it."""
+    """Item came back from a customer who still owes for it: lower that customer's udhaar
+    instead of giving money back. If the item is worth more than what is still owed on it,
+    the owed part is cut from udhaar and only the extra is given back in cash.
+    Returns None when this customer owes nothing for this item."""
     detail = customer_detail(conn, customer["id"])
     rows = sorted(
         (detail or {}).get("rows") or [],
@@ -864,28 +903,40 @@ def _return_from_udhaar(conn, body, customer, item, qty):
         if have + 1e-9 < qty or baaki <= 0 or have <= 0:
             continue
         unit = float(row["amount"]) / have
+        unit_cost = float(row.get("cost") or 0) / have
         value = money(spoken if spoken is not None else unit * qty)
-        if value > baaki + 1e-9:
-            continue
-        cost = money(float(row.get("cost") or 0) / have * qty)
+        full_cost = money(unit_cost * qty)
+        cut = money(min(value, baaki))
+        cash = money(value - cut)
+        cut_cost = money(full_cost * (cut / value)) if value > 0 else 0
         change = _apply_stock(conn, item["id"], item["name"], item["qty"], qty)
         cur = conn.execute(
             """
             INSERT INTO returns (item_id, qty, amount, cost, note, created_at, udhaar_id)
             VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (item["id"], qty, value, cost, _note(body), _now(), row["id"]),
+            (item["id"], qty, cut, cut_cost, _note(body), _now(), row["id"]),
         )
-        left = money(max(float(detail.get("balance") or 0) - value, 0))
-        return _saved(
-            "returns",
-            cur.lastrowid,
+        first_id = cur.lastrowid
+        if cash > 0:
+            # The extra beyond what was owed is a normal cash refund (qty already counted above).
+            conn.execute(
+                """
+                INSERT INTO returns (item_id, qty, amount, cost, note, created_at)
+                VALUES (?, 0, ?, ?, ?, ?)
+                """,
+                (item["id"], cash, money(full_cost - cut_cost), _note(body), _now()),
+            )
+        left = money(max(float(detail.get("balance") or 0) - cut, 0))
+        message = (
             f"{_fmt(qty)} {item['name']} wapas aaya. {customer['name']} ke udhaar se "
-            f"{_fmt(value)} rupaye kam. Ab {customer['name']} pe {_fmt(left)} rupaye baaki.",
-            [change],
+            f"{_fmt(cut)} rupaye kam."
         )
+        if cash > 0:
+            message += f" Baaki {_fmt(cash)} rupaye cash wapas diye."
+        message += f" Ab {customer['name']} pe {_fmt(left)} rupaye baaki."
+        return _saved("returns", first_id, message, [change])
     return None
-
 
 def _prior_sale_for_return(conn, item_id: int):
     """Most recent sale of this item, else most recent udhaar gave. Unit price and cost."""
@@ -1001,7 +1052,8 @@ def _delete_udhaar(conn, row_id: int):
 def _delete_purchase(conn, row_id: int):
     row = conn.execute(
         """
-        SELECT p.qty, p.supplier_id, i.id AS item_id, i.name AS item_name, i.qty AS stock
+        SELECT p.qty, p.cost, p.supplier_id, i.id AS item_id, i.name AS item_name,
+               i.qty AS stock, i.cp AS item_cp
         FROM purchases p
         JOIN items i ON i.id = p.item_id
         WHERE p.id = ?
@@ -1025,18 +1077,52 @@ def _delete_purchase(conn, row_id: int):
         (row_id,),
     )
     conn.execute("DELETE FROM purchases WHERE id = ?", (row_id,))
-    return _deleted(
-        "purchases",
-        row_id,
-        f"Purchase hata di, {_fmt(row['qty'])} {row['item_name']} stock se kam.",
-        [change],
-    )
+    changes = [change]
+    message = f"Purchase hata di, {_fmt(row['qty'])} {row['item_name']} stock se kam."
+    restored = _restore_cp_after_delete(conn, row)
+    if restored is not None:
+        changes.append(restored)
+        message += f" Kharid daam wapas ₹{restored['to']}."
+    return _deleted("purchases", row_id, message, changes)
 
+
+def _restore_cp_after_delete(conn, row):
+    """Take the deleted purchase back out of the average cost price.
+    Shelf before delete: S items at cost C. Remove q items bought at rate r:
+    new cost = (S*C - q*r) / (S - q). If nothing is left, use the latest remaining purchase."""
+    qty = float(row["qty"] or 0)
+    if qty <= 0 or row["item_cp"] is None:
+        return None
+    rate = float(row["cost"] or 0) / qty
+    shelf = float(row["stock"] or 0)
+    current = float(row["item_cp"])
+    new_cp = None
+    if shelf - qty > 1e-9:
+        value = shelf * current - qty * rate
+        if value > 0:
+            new_cp = money(value / (shelf - qty))
+    if new_cp is None:
+        latest = conn.execute(
+            """
+            SELECT qty, cost FROM purchases
+            WHERE item_id = ? AND qty > 0
+            ORDER BY created_at DESC, id DESC
+            LIMIT 1
+            """,
+            (row["item_id"],),
+        ).fetchone()
+        if latest is None:
+            return None
+        new_cp = money(float(latest["cost"] or 0) / float(latest["qty"]))
+    if not _different(new_cp, current):
+        return None
+    conn.execute("UPDATE items SET cp = ? WHERE id = ?", (new_cp, row["item_id"]))
+    return {"what": "cp", "name": row["item_name"], "from": _show(current), "to": _show(new_cp)}
 
 def _delete_return(conn, row_id: int):
     row = conn.execute(
         """
-        SELECT r.qty, i.id AS item_id, i.name AS item_name, i.qty AS stock
+        SELECT r.qty, r.udhaar_id, r.created_at, i.id AS item_id, i.name AS item_name, i.qty AS stock
         FROM returns r
         JOIN items i ON i.id = r.item_id
         WHERE r.id = ?
@@ -1049,6 +1135,15 @@ def _delete_return(conn, row_id: int):
         return _blocked("Ye maal bik chuka hai, return delete nahi ho sakti.")
     change = _apply_stock(conn, row["item_id"], row["item_name"], row["stock"], -float(row["qty"]))
     conn.execute("DELETE FROM returns WHERE id = ?", (row_id,))
+    if row["udhaar_id"] is not None:
+        # The cash part of the same return (when it was worth more than what was owed).
+        conn.execute(
+            """
+            DELETE FROM returns
+            WHERE item_id = ? AND qty = 0 AND udhaar_id IS NULL AND created_at = ?
+            """,
+            (row["item_id"], row["created_at"]),
+        )
     return _deleted(
         "returns",
         row_id,

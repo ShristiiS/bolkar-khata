@@ -588,7 +588,13 @@
       });
       col.appendChild(chips);
     }
-    if (msg.pending && isAmountField(msg.field) && msg.status === "ask") {
+    if (msg.pending && pendingChoices().length) {
+      var picks = document.createElement("div");
+      picks.className = "bubble-actions";
+      addChoiceButtons(picks, "nahi");
+      picks.appendChild(stopButton());
+      col.appendChild(picks);
+    } else if (msg.pending && isAmountField(msg.field) && msg.status === "ask") {
       var amounts = document.createElement("div");
       amounts.className = "bubble-actions";
       addAmountButtons(amounts, msg.text, "nahi");
@@ -1286,6 +1292,25 @@
     box.focus();
   }
 
+  function pendingChoices() {
+    var list = pendingContext && Array.isArray(pendingContext.choices) ? pendingContext.choices : [];
+    return list.filter(function (choice) { return choice && choice.label; });
+  }
+
+  function addChoiceButtons(row, classFor) {
+    pendingChoices().forEach(function (choice) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = classFor;
+      button.textContent = choice.label;
+      button.addEventListener("click", function (event) {
+        event.stopPropagation();
+        answerQuestion(choice.label);
+      });
+      row.appendChild(button);
+    });
+  }
+
   function addAmountButtons(row, question, classFor) {
     amountChoices(question).forEach(function (n) {
       var button = document.createElement("button");
@@ -1544,7 +1569,10 @@
       el.appendChild(hint);
       var actions = document.createElement("div");
       actions.className = "strip-actions";
-      if (stripState.status === "ask" && isAmountField(stripState.field)) {
+      if (stripState.status === "ask" && pendingChoices().length) {
+        addChoiceButtons(actions, "strip-btn");
+        actions.appendChild(stopButton());
+      } else if (stripState.status === "ask" && isAmountField(stripState.field)) {
         addAmountButtons(actions, stripState.reply, "strip-btn");
         actions.appendChild(stopButton());
       } else {
@@ -1765,6 +1793,20 @@
     markFresh(rows, true);
   }
 
+  // The supplier / customer page that is open now: speech without a name means this one.
+  function openParty() {
+    if (partyPage !== "person" || partyId == null) return null;
+    if (currentTab === "purchases") {
+      var sup = hub.supplierDetails && hub.supplierDetails[partyId];
+      if (sup && sup.supplier && sup.supplier.name) return { kind: "supplier", name: sup.supplier.name };
+    }
+    if (currentTab === "udhaar") {
+      var cus = hub.details && hub.details[partyId];
+      if (cus && cus.customer && cus.customer.name) return { kind: "customer", name: cus.customer.name };
+    }
+    return null;
+  }
+
   function askVoice(text, tab, entryId, context, alternatives) {
     var mine = ++followGen;
     autoListen = false;
@@ -1773,6 +1815,8 @@
     renderMessages();
     paintStrip();
     var body = { text: text, tab: tab };
+    var open = openParty();
+    if (open) body.open = open;
     if (entryId != null) body.entry_id = entryId;
     if (context) body.context = context;
     if (alternatives && alternatives.length) body.alternatives = alternatives;
@@ -2108,7 +2152,7 @@
 
   function paintFail() {
     setTile("tile-bikri", "—", "#0B6B3A");
-    setTile("tile-munafa", "—", "#7A5A00");
+    setTile("tile-munafa", "—", "#141A2E");
     setTile("tile-udhaar", "—", "#9A4A00");
     setTile("tile-kharcha", "—", "#A61B1B");
     setTile("tile-low", "—", "#0B6B3A");
@@ -2118,7 +2162,8 @@
     var munafa = Number(data.munafa && data.munafa.munafa);
     var lowCount = data.low_stock && data.low_stock.length ? data.low_stock.length : 0;
     setTile("tile-bikri", inr(data.sales && data.sales.total), "#0B6B3A");
-    setTile("tile-munafa", inr(munafa), munafa < 0 ? "#B42318" : "#7A5A00");
+    // Profit green, loss red (with the minus sign), zero neutral.
+    setTile("tile-munafa", inr(munafa), munafa < 0 ? "#B42318" : (munafa > 0 ? "#0B6B3A" : "#141A2E"));
     setTile("tile-udhaar", inr(data.udhaar_total), "#9A4A00");
     setTile("tile-kharcha", inr(data.expenses), "#A61B1B");
     setTile("tile-low", String(lowCount), lowCount > 0 ? "#B42318" : "#0B6B3A");
