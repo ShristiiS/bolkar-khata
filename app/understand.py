@@ -37,7 +37,7 @@ SAVE_INTENTS = INTENTS - {"CANCEL"}
 LEDGER_TABLES = {
     "sales", "udhaar", "purchases", "supplier_payments", "expenses", "returns",
 }
-NUMBER_KEYS = ("qty", "price", "cp", "sp", "total", "paid_now", "low_alert", "amount")
+NUMBER_KEYS = ("qty", "stock_to", "price", "cp", "sp", "total", "paid_now", "low_alert", "amount")
 TEXT_KEYS = ("item", "customer", "supplier", "paid", "mode", "category", "against_item")
 NEEDS_ITEM = {"SALE", "RETURN", "UDHAAR_GAVE", "PURCHASE", "STOCK_ADD", "PRICE_CHANGE"}
 NEEDS_QTY = {"SALE", "RETURN", "UDHAAR_GAVE", "PURCHASE", "STOCK_ADD"}
@@ -94,6 +94,7 @@ SCHEMA = {
                         "properties": {
                             "item": {"type": "string"},
                             "qty": {"type": "number"},
+                            "stock_to": {"type": "number"},
                             "price": {"type": "number"},
                             "cp": {"type": "number"},
                             "sp": {"type": "number"},
@@ -588,6 +589,15 @@ def _instructions() -> str:
         "If something required is missing, do not guess. Put it in missing with a short "
         "Hinglish question.\n"
         "Numbers must be greater than 0.\n"
+        "Stock fields: qty = how many items came in (or were sold, given, returned). "
+        "stock_to = the TOTAL stock the shopkeeper wants an item to have after this, "
+        "when they state the final count instead of how many came in. "
+        "Use STOCK_ADD with stock_to for a stock count or correction; "
+        "it can go together with cp / sp / low_alert in the same entry. "
+        "When the user says 'A se B kar do' (change from A to B) without naming the field, "
+        "look at the Items list: A is the item's CURRENT value of some field (qty, cp or sp). "
+        "Put B in that field (qty -> stock_to, cp -> cp, sp -> sp). "
+        "low_alert = the stock level at which to warn (stock alert).\n"
         "Money fields: qty = how many items. total = money for ALL the items together. "
         "cp = cost price of ONE item (what the shop paid the supplier for one). "
         "sp = selling price of ONE item (what the shop sells one for). "
@@ -876,7 +886,9 @@ def _required(entry) -> list:
     missing = []
     if intent in NEEDS_ITEM and not fields.get("item"):
         missing.append("item")
-    if intent in NEEDS_QTY and fields.get("qty") is None:
+    if intent in NEEDS_QTY and fields.get("qty") is None and not (
+        intent in ("STOCK_ADD", "PRICE_CHANGE") and fields.get("stock_to") is not None
+    ):
         missing.append("qty")
     if intent in ("UDHAAR_GAVE", "UDHAAR_GOT") and not fields.get("customer"):
         missing.append("customer")
@@ -886,7 +898,9 @@ def _required(entry) -> list:
         missing.append("total")
     if intent == "EXPENSE" and not fields.get("category"):
         missing.append("category")
-    if intent == "PRICE_CHANGE" and fields.get("price") is None and fields.get("sp") is None and fields.get("cp") is None:
+    if intent == "PRICE_CHANGE" and all(
+        fields.get(key) is None for key in ("price", "sp", "cp", "stock_to", "low_alert")
+    ):
         missing.append("price")
     return missing
 
@@ -960,6 +974,26 @@ def _to_stock_add(entry) -> None:
         fields.pop(key, None)
 
 
+def _price_not_stock(entry) -> None:
+    """Only a price / alert was said, no quantity and no supplier
+    (e.g. "biscuit kharidne ka daam 5 rupaye"): that is a price change, not goods coming in."""
+    if entry.get("intent") not in ("PURCHASE", "STOCK_ADD"):
+        return
+    fields = entry.get("fields") or {}
+    if fields.get("supplier") or fields.get("qty") is not None or fields.get("stock_to") is not None:
+        return
+    if not fields.get("item"):
+        return
+    if entry.get("intent") == "PURCHASE":
+        if fields.get("cp") is None and fields.get("price") is not None:
+            fields["cp"] = fields.pop("price")
+        for key in ("total", "paid", "paid_now"):
+            fields.pop(key, None)
+    if all(fields.get(key) is None for key in ("cp", "sp", "price", "low_alert")):
+        return
+    entry["intent"] = "PRICE_CHANGE"
+
+
 def _stock_not_purchase(parsed, tab, context):
     """Purchase only when a supplier is named, or on the Kharid tab.
     Anything else that adds goods is a plain stock entry (no supplier question)."""
@@ -967,6 +1001,8 @@ def _stock_not_purchase(parsed, tab, context):
         return parsed
     asked_supplier = isinstance(context, dict) and context.get("field") == "supplier"
     for entry in parsed.get("entries") or []:
+        if isinstance(entry, dict):
+            _price_not_stock(entry)
         if not isinstance(entry, dict) or entry.get("intent") != "PURCHASE":
             continue
         fields = entry.get("fields") or {}
@@ -1022,7 +1058,7 @@ def _take_answer(conn, text, context, entry_id):
     return _save_all(conn, entries, entry_id, engine)
 
 
-_NUMBER_FIELDS = {"qty", "amount", "price", "total", "paid_now", "cp", "sp"}
+_NUMBER_FIELDS = {"qty", "stock_to", "amount", "price", "total", "paid_now", "cp", "sp"}
 
 
 def _fill_pending(conn, text, context, entry_id):
@@ -1424,6 +1460,8 @@ def _run_stock(conn, fields, entry_id) -> dict:
     if existing:
         fields["item"] = existing
         return _add_to_existing(conn, fields, entry_id)
+    if fields.get("qty") is None and fields.get("stock_to") is not None:
+        fields["qty"] = fields["stock_to"]
     if fields.get("qty") is None:
         return _plain_ask("STOCK_ADD", fields, "qty", f"Kitna {_short(fields['item'])}?")
     body = {"name": fields["item"], "qty": fields["qty"]}
@@ -1458,7 +1496,8 @@ def _run_stock(conn, fields, entry_id) -> dict:
 def _add_to_existing(conn, fields, entry_id) -> dict:
     """More of an item that is already in the list: raise its stock (no supplier needed)."""
     name = fields["item"]
-    if fields.get("qty") is None:
+    only_settings = fields.get("qty") is None and fields.get("stock_to") is None
+    if only_settings and all(fields.get(key) is None for key in ("cp", "sp", "low_alert")):
         return _plain_ask("STOCK_ADD", fields, "qty", f"Kitna {_short(name)} aaya?")
     row = conn.execute(
         "SELECT id, qty FROM items WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))", (name,),
@@ -1466,11 +1505,22 @@ def _add_to_existing(conn, fields, entry_id) -> dict:
     if row is None:
         return _plain_ask("STOCK_ADD", fields, "item", f"{name} list mein nahi hai.")
     before = float(row["qty"] or 0)
-    body = {"qty": before + float(fields["qty"])}
+    if fields.get("stock_to") is not None:
+        target = float(fields["stock_to"])
+        lowered = _stock_going_down(fields, name, before, target)
+        if lowered:
+            return lowered
+        body = {"qty": target}
+    elif fields.get("qty") is not None:
+        body = {"qty": before + float(fields["qty"])}
+    else:
+        body = {}
     if fields.get("cp") is not None:
         body["cp"] = fields["cp"]
     if fields.get("sp") is not None:
         body["sp"] = fields["sp"]
+    if fields.get("low_alert") is not None:
+        body["low_alert"] = fields["low_alert"]
     _put_price_ok(body, fields)
     result = update_item(conn, row["id"], body)
     if result is None:
@@ -1490,28 +1540,50 @@ def _add_to_existing(conn, fields, entry_id) -> dict:
     }
 
 
+def _stock_going_down(fields, name, before, target):
+    """Stock going DOWN by a correction is unusual: ask once before saving."""
+    if target + 1e-9 >= before or fields.get("stock_ok"):
+        return None
+    asked = dict(fields)
+    asked["stock_ok"] = True
+    return _plain_ask(
+        "STOCK_ADD", asked, "stock_to",
+        f"{_short(name)} ka stock {_say(before)} se {_say(target)} karna hai?",
+        "confirm",
+    )
+
+
 def _added_reply(name, before, body, changes) -> str:
-    """Say everything that changed: stock, and any new cost / selling price."""
-    reply = f"{_short(name)} stock {_say(before)} se {_say(body['qty'])} hua."
-    labels = {"cp": "kharid daam", "sp": "bechne ka daam"}
+    """Say everything that changed: stock, cost / selling price, stock alert."""
+    parts = []
+    if body.get("qty") is not None:
+        parts.append(f"{_short(name)} stock {_say(before)} se {_say(body['qty'])} hua.")
+    labels = {"cp": ("kharid daam", " rupaye"), "sp": ("bechne ka daam", " rupaye"), "low_alert": ("stock alert", "")}
     for change in changes:
         what = change.get("what")
-        if what in labels:
-            if change.get("from") in (None, "", "—"):
-                reply += f" {labels[what].capitalize()} {_say(change.get('to'))} rupaye."
-            else:
-                reply += (
-                    f" {labels[what].capitalize()} {_say(change.get('from'))} se "
-                    f"{_say(change.get('to'))} rupaye."
-                )
-    return reply
-
+        if what not in labels:
+            continue
+        label, unit = labels[what]
+        if not parts:
+            label = f"{_short(name)} ka {label}"
+        else:
+            label = label.capitalize()
+        if change.get("from") in (None, "", "—"):
+            parts.append(f"{label} {_say(change.get('to'))}{unit}.")
+        else:
+            parts.append(f"{label} {_say(change.get('from'))} se {_say(change.get('to'))}{unit}.")
+    return " ".join(parts) or f"{_short(name)} mein kuch nahi badla."
 
 def _run_price(conn, fields, entry_id) -> dict:
     if not fields.get("item"):
         return _plain_ask("PRICE_CHANGE", fields, "item", "Kaunsa saaman?")
     item_name = _exact(fields["item"], _names(conn, "items")) or fields["item"]
     fields["item"] = item_name
+    if fields.get("stock_to") is not None or fields.get("low_alert") is not None:
+        # Price with stock count / stock alert in one sentence: set them together.
+        if fields.get("sp") is None and fields.get("price") is not None:
+            fields["sp"] = fields.pop("price")
+        return _add_to_existing(conn, fields, entry_id)
     cp = fields.get("cp")
     sp = fields.get("sp") if fields.get("sp") is not None else fields.get("price")
     if cp is None and sp is None:
@@ -1527,6 +1599,8 @@ def _run_price(conn, fields, entry_id) -> dict:
         body["cp"] = cp
     if sp is not None:
         body["sp"] = sp
+    if fields.get("low_alert") is not None:
+        body["low_alert"] = fields["low_alert"]
     _put_price_ok(body, fields)
     result = update_item(conn, row["id"], body)
     if result is None:
@@ -2098,9 +2172,15 @@ def _number_votes(alternatives) -> list:
 
 
 def _dispute(alternatives):
-    """Return (agreed counts, option values) when the guesses' numbers differ."""
+    """Return (agreed counts, option values) when the guesses' numbers differ.
+    Only a real digit conflict counts (same number of numbers, different values,
+    e.g. "2 maggi" vs "10 maggi"). When the guesses hold a different count of numbers,
+    one of them has the number as a word (or a word like "kar do" looks like a number);
+    the AI reads that from the sentence, so there is nothing to ask."""
     votes = _number_votes(alternatives)
     if len(votes) < 2 or all(vote == votes[0] for vote in votes[1:]):
+        return None
+    if any(len(vote) != len(votes[0]) for vote in votes[1:]):
         return None
     same_values = all(sorted(vote) == sorted(votes[0]) for vote in votes[1:])
     counts = {}
@@ -2137,6 +2217,10 @@ def _hold_disputed(parsed, alternatives):
                 continue
             if _take_agreed(pool, value):
                 continue
+            if not any(abs(float(option) - value) < 1e-6 for option in options):
+                # The AI did not pick one of the conflicting digits (e.g. it read a
+                # number word like "das" in the main transcript): keep its value.
+                continue
             fields.pop(key, None)
             if not asked:
                 missing.insert(0, {
@@ -2168,6 +2252,12 @@ def _dispute_question(entry, key, options) -> str:
         if name:
             return f"Kitne {name}?"
         return f"Kitne? {choice}?" if choice else "Kitne?"
+    if key == "stock_to":
+        lead = f"{name} ka stock kitna karna hai?" if name else "Stock kitna karna hai?"
+        return f"{lead} {choice}?" if choice else lead
+    if key == "low_alert":
+        lead = f"{name} ka stock alert kitna?" if name else "Stock alert kitna?"
+        return f"{lead} {choice}?" if choice else lead
     if name and choice:
         return f"Kitne rupaye, {name}? {choice}?"
     if choice:
