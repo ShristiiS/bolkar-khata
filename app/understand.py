@@ -180,10 +180,12 @@ def _understand(conn, body) -> dict:
     if isinstance(parsed, dict) and parsed.get("_wait"):
         return _wait_result(parsed["_wait"])
     if parsed is not None:
+        parsed = _stock_not_purchase(parsed, tab, context)
         return _decide(conn, _hold_disputed(parsed, alternatives), engine or "free", entry_id)
     if _model_in_memory():
         parsed = _local_parse(conn, text, tab, context, alternatives)
         if parsed is not None:
+            parsed = _stock_not_purchase(parsed, tab, context)
             return _decide(conn, _hold_disputed(parsed, alternatives), "local", entry_id)
     return {"status": "ai_not_ready", "reply": BOTH_FAIL, "ai_error": _free_error or "unavailable"}
 
@@ -570,7 +572,11 @@ def _instructions() -> str:
         "It may contain mishearings and English sound-alike words. "
         'Example: "poor dude" means "four doodh", and "bacha" may mean "becha". '
         "Recover the intended meaning using the lists in the user message.\n"
-        "The current tab is a hint only. Do not trust it over the words.\n"
+        "PURCHASE means buying stock FROM A SUPPLIER: use it only when a supplier is named "
+        "(e.g. Lala company se liya) or the current tab is purchases. "
+        "Adding goods to stock without a supplier (naya saaman, stock aaya, 10 aur aaye, stock mein daalo) is STOCK_ADD. "
+        "Words like kharid 50 / kharid daam 50 / 50 ka aaya mean the cost price cp, not a purchase.\n"
+        "Otherwise the current tab is a hint only. Do not trust it over the words.\n"
         "If a pending question is set, the user is answering it. "
         "Keep the known entries, fill in the answer, and return the full entries list.\n"
         "Allowed intents: SALE, RETURN, UDHAAR_GAVE, UDHAAR_GOT, PURCHASE, "
@@ -938,6 +944,44 @@ def _pending(phase, entries, field, question, engine) -> dict:
     return context
 
 
+def _to_stock_add(entry) -> None:
+    """A purchase with no supplier is just goods added to stock."""
+    entry["intent"] = "STOCK_ADD"
+    fields = entry.setdefault("fields", {})
+    qty = fields.get("qty")
+    if fields.get("cp") is None and fields.get("price") is not None:
+        fields["cp"] = fields.get("price")
+    if fields.get("cp") is None and fields.get("total") is not None and qty:
+        try:
+            fields["cp"] = round(float(fields["total"]) / float(qty), 2)
+        except (TypeError, ValueError, ZeroDivisionError):
+            pass
+    for key in ("supplier", "paid", "paid_now", "total", "price"):
+        fields.pop(key, None)
+
+
+def _stock_not_purchase(parsed, tab, context):
+    """Purchase only when a supplier is named, or on the Kharid tab.
+    Anything else that adds goods is a plain stock entry (no supplier question)."""
+    if not isinstance(parsed, dict):
+        return parsed
+    asked_supplier = isinstance(context, dict) and context.get("field") == "supplier"
+    for entry in parsed.get("entries") or []:
+        if not isinstance(entry, dict) or entry.get("intent") != "PURCHASE":
+            continue
+        fields = entry.get("fields") or {}
+        if fields.get("supplier"):
+            continue
+        if tab == "purchases" and not asked_supplier:
+            continue
+        _to_stock_add(entry)
+    if isinstance(parsed.get("missing"), list):
+        parsed["missing"] = [m for m in parsed["missing"] if m != "supplier"] if not any(
+            isinstance(e, dict) and e.get("intent") == "PURCHASE" for e in parsed.get("entries") or []
+        ) else parsed["missing"]
+    return parsed
+
+
 def _take_answer(conn, text, context, entry_id):
     if not context:
         return None
@@ -945,6 +989,12 @@ def _take_answer(conn, text, context, entry_id):
     if word is None:
         return None
     engine = _known_engine(context)
+    if word == "no" and context.get("field") == "supplier":
+        entries = copy.deepcopy(context.get("entries") or [])
+        if entries and all(entry.get("intent") == "PURCHASE" for entry in entries):
+            for entry in entries:
+                _to_stock_add(entry)
+            return _save_all(conn, entries, entry_id, engine)
     if word == "no":
         return {"status": "cancelled", "reply": CANCELLED, "engine": engine}
     phase = context.get("phase")
@@ -982,13 +1032,13 @@ def _fill_pending(conn, text, context, entry_id):
     phase = context.get("phase") or ""
     field = str(context.get("field") or "")
     if phase in ("confirm", "not_enough_stock", "too_many_returns", "check_price") or field == "confirm":
-        if field not in _NUMBER_FIELDS or _first_digits(text) is None:
+        if field not in _NUMBER_FIELDS or _only_number(text) is None:
             return None
     entries = copy.deepcopy(context.get("entries") or [])
     if not entries:
         return None
     if field in _NUMBER_FIELDS:
-        number = _first_digits(text)
+        number = _only_number(text)
         if number is None:
             return None
         _write_pending_field(entries, context, field, number)
@@ -1024,6 +1074,15 @@ def _write_pending_field(entries, context, field, value) -> None:
     fields[field] = value
     if field == "amount":
         fields["total"] = value
+
+
+def _only_number(text):
+    """The answer's number, but only when the answer holds exactly one number.
+    A sentence with several numbers (a correction) goes to the AI instead."""
+    found = re.findall(r"\d+(?:\.\d+)?", _digits(text))
+    if len(found) != 1:
+        return None
+    return _first_digits(text)
 
 
 def _first_digits(text):
@@ -1364,10 +1423,7 @@ def _run_stock(conn, fields, entry_id) -> dict:
     existing = _exact(fields["item"], _names(conn, "items"))
     if existing:
         fields["item"] = existing
-        return _plain_ask(
-            "STOCK_ADD", fields, "confirm",
-            f"{existing} pehle se hai. Kharid mein jodna hai?",
-        )
+        return _add_to_existing(conn, fields, entry_id)
     if fields.get("qty") is None:
         return _plain_ask("STOCK_ADD", fields, "qty", f"Kitna {_short(fields['item'])}?")
     body = {"name": fields["item"], "qty": fields["qty"]}
@@ -1382,10 +1438,8 @@ def _run_stock(conn, fields, entry_id) -> dict:
     _put_price_ok(body, fields)
     result = create_item(conn, body)
     if result.get("status") == "exists":
-        return _plain_ask(
-            "STOCK_ADD", fields, "confirm",
-            f"{fields['item']} pehle se hai. Kharid mein jodna hai?",
-        )
+        fields["item"] = result.get("item") or fields["item"]
+        return _add_to_existing(conn, fields, entry_id)
     if result.get("status") != "saved":
         return _from_ledger(conn, "STOCK_ADD", fields, entry_id, result)
     return {
@@ -1399,6 +1453,58 @@ def _run_stock(conn, fields, entry_id) -> dict:
         "reply": _stock_reply(conn, result["id"], fields),
         "fields": fields,
     }
+
+
+def _add_to_existing(conn, fields, entry_id) -> dict:
+    """More of an item that is already in the list: raise its stock (no supplier needed)."""
+    name = fields["item"]
+    if fields.get("qty") is None:
+        return _plain_ask("STOCK_ADD", fields, "qty", f"Kitna {_short(name)} aaya?")
+    row = conn.execute(
+        "SELECT id, qty FROM items WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))", (name,),
+    ).fetchone()
+    if row is None:
+        return _plain_ask("STOCK_ADD", fields, "item", f"{name} list mein nahi hai.")
+    before = float(row["qty"] or 0)
+    body = {"qty": before + float(fields["qty"])}
+    if fields.get("cp") is not None:
+        body["cp"] = fields["cp"]
+    if fields.get("sp") is not None:
+        body["sp"] = fields["sp"]
+    _put_price_ok(body, fields)
+    result = update_item(conn, row["id"], body)
+    if result is None:
+        return _plain_ask("STOCK_ADD", fields, "item", f"{name} list mein nahi hai.")
+    if result.get("status") != "saved":
+        return _from_ledger(conn, "STOCK_ADD", fields, entry_id, result)
+    return {
+        "status": "saved",
+        "rows": [{
+            "intent": "STOCK_ADD",
+            "table": "items",
+            "id": row["id"],
+            "changes": result.get("changes") or [],
+        }],
+        "reply": _added_reply(name, before, body, result.get("changes") or []),
+        "fields": fields,
+    }
+
+
+def _added_reply(name, before, body, changes) -> str:
+    """Say everything that changed: stock, and any new cost / selling price."""
+    reply = f"{_short(name)} stock {_say(before)} se {_say(body['qty'])} hua."
+    labels = {"cp": "kharid daam", "sp": "bechne ka daam"}
+    for change in changes:
+        what = change.get("what")
+        if what in labels:
+            if change.get("from") in (None, "", "—"):
+                reply += f" {labels[what].capitalize()} {_say(change.get('to'))} rupaye."
+            else:
+                reply += (
+                    f" {labels[what].capitalize()} {_say(change.get('from'))} se "
+                    f"{_say(change.get('to'))} rupaye."
+                )
+    return reply
 
 
 def _run_price(conn, fields, entry_id) -> dict:
@@ -1611,7 +1717,12 @@ def _sentence(entry) -> str:
     if intent == "EXPENSE":
         return f"{fields.get('category') or 'kharcha'} {_say(amount)} rupaye".strip()
     if intent == "STOCK_ADD":
-        return f"{item} stock mein {qty}".strip()
+        said = f"{item} stock mein {qty}"
+        if fields.get("cp") is not None:
+            said += f", kharid daam {_say(fields['cp'])}"
+        if fields.get("sp") is not None:
+            said += f", bechne ka daam {_say(fields['sp'])}"
+        return said.strip()
     if intent == "PRICE_CHANGE":
         price = fields.get("sp")
         if price is None:
@@ -1785,7 +1896,10 @@ def _model_in_memory(model=None) -> bool:
 def _yes_no(text: str):
     cleaned = _digits(text).strip().lower()
     cleaned = re.sub(r"[.!?।,]+", "", cleaned)
-    cleaned = " ".join(cleaned.split())
+    words = cleaned.split()
+    if len(words) > 1 and len(set(words)) == 1:
+        words = words[:1]
+    cleaned = " ".join(words)
     if cleaned in YES_WORDS:
         return "yes"
     if cleaned in NO_WORDS:
