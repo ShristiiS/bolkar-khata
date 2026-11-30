@@ -37,126 +37,139 @@ Customers: **Gupta ji** (owes ₹240 for 1 Atta, from yesterday) and **Sunita di
 
 ## What to try, ledger by ledger
 
-Every row below was checked on a fresh copy with this sample data. Each row starts from the sample data, not from the row above it. The replies are what the app says.
+These are the exact sentences tested on a fresh copy, tab by tab, in this order, starting from the sample data. Later rows build on earlier ones. For example, the first Stock row sets Atta's selling price to ₹400, which the Bikri rows then use. Say them on the tab named in the heading.
 
 ### Stock
 
 | Use case | Say | What the app does / asks |
 |---|---|---|
-| A new item can't be added straight to stock: it comes in only through Kharid, with a supplier | Sabun 10, khareed daam 25, bechne ka daam 30 | "Sabun stock mein nahi hai. Naya saaman Kharid mein supplier ke saath jodiye." Nothing is saved. (The + button on the Stock tab says the same.) |
-| Set stock to an exact number (a correction, not an addition) | Atta 12 se 20 kar do | "Atta 5kg stock 12 se 20 hua." |
-| Set stock and change both prices, with CP / SP said as letters | Atta 12 se 20 kar do, CP 210 rakho, SP 250 kar do | "Stock 12 se 20 hua. Kharid daam 200 se 210. Bechne ka daam 240 se 250." |
-| Set stock and stock alert in one sentence | Doodh 24 se 30 kar do aur stock alert 15 kar do | "Doodh stock 24 se 30 hua. Stock alert 10 se 15." |
-| A big price jump is confirmed first | Doodh 24 se 30 kar do aur bechne ka daam 70 kar do | "Bechne ka daam ₹30 se ₹70 ho jayega. Sahi hai?" → haan → both saved |
-| Stock going down is confirmed first | Chini ka stock 260 se 250 kar do | "Chini 1kg ka stock 260 se 250 karna hai?" → haan → saved |
-| Four changes in one sentence | Chini 260 se 300, kharidne ka daam 44, bechne ka daam 50, stock alert 25 | "Stock 260 se 300 hua. Kharid daam 42 se 44. Bechne ka daam 48 se 50. Stock alert 20 se 25." |
-| Cost above the selling price is caught | Chini ka kharidne ka daam 60 kar do | "Kharid daam ₹42 se ₹60 ho jayega, aur bechne ka daam ₹48 hai. Sahi hai?" → nahi → nothing changes |
-| Change only the cost ("kharidne ka daam" is the cost, not a purchase) | Biscuit Parle G kharidne ka daam 9 rupaye | "Biscuit ka naya kharid daam 9 rupaye." |
-| Change only the stock alert | Biscuit ka stock alert 20 | "Biscuit ka stock alert 30 se 20." |
-| Change only the selling price | Doodh ka selling price 32 | "Doodh ka naya daam 32 rupaye." |
-| More stock arrives without a supplier (not a purchase) | Doodh 10 aur aaye | "Doodh stock 24 se 34 hua." |
-| More stock arrives at a new cost: the cost becomes the average | Doodh 10 aaye, kharid 26 | "Doodh stock 24 se 34 hua. Kharid daam 25 se 25.29." |
+| Set stock, cost, selling price and alert in one sentence | Aata 12 se 30 kar de, khareed daam 300, bechne ka daam 400 aur stock alert 10 kar de | "Atta 5kg stock 12 se 30 hua. Kharid daam 200 se 300 rupaye. Bechne ka daam 240 se 400 rupaye. Stock alert 5 se 10." |
+| Only prices and alert said: the stock is not touched | Chini 200, kharid daam 40, bechne ka daam 50 aur alert paanch kar de | "Chini 1kg ka kharid daam 42 se 40 rupaye. Bechne ka daam 48 se 50 rupaye. Stock alert 20 se 5." |
+| A selling price below the cost is caught | Chini 260 se 300, kharid daam 50, bechne ka daam 7 aur stock alert 10 kar de | "Chini 1kg ka kharid daam ₹40 se ₹50 ho jayega, aur bechne ka daam ₹7 hai. Sahi hai?" → nahi → "Theek hai, kuch nahi likha." |
+| Set stock and all three settings, bigger numbers | Chini ka stock 300 se 500 kar de, khareed daam 50, bechne ka daam 70 aur stock alert 50 kar de | "Chini 1kg stock 260 se 500 hua. Kharid daam 40 se 50 rupaye. Bechne ka daam 50 se 70 rupaye. Stock alert 5 se 50." |
+| Selling price below cost, price only | Dudh ka selling price 10 kar de | "Doodh ka bechne ka daam ₹30 se ₹10 ho jayega, aur kharid daam ₹25 hai. Sahi hai?" → nahi → stays ₹30 |
+| Cost above the selling price | Biscuit ka kharid daam 20 kar de | "Biscuit ka kharid daam ₹10 se ₹20 ho jayega, aur bechne ka daam ₹15 hai. Sahi hai?" → nahi → stays ₹10 |
+| A new item can't go straight into stock; it comes in only through Kharid | Sabun 100 stock mein, selling price 50, cost price 40 aur stock alert das kar de | "Sabun stock mein nahi hai. Naya saaman Kharid mein supplier ke saath jodiye." Nothing is saved. The + button on the Stock tab says the same |
+
+### Kharid: buying
+
+| Use case | Say | What the app does / asks |
+|---|---|---|
+| New supplier, paid | Food Corporation se sau chini kharide, khareed ka daam 50 → paise de diye → haan | "Paise de diye ya baaki?" → confirms the new supplier → "Food Corporation se 100 Chini 1kg, 5000 rupaye, paid." |
+| New stock at a different cost: the cost becomes the average | Food Corporation se chini 200, khareed ka daam 40, bechne ka daam 50 kar de → baaki | "Food Corporation se 200 Chini 1kg, 8000 rupaye, baaki. Food Corporation ko kul 8000 dena hai." Cost: 600 @ ₹50 + 200 @ ₹40 → **₹47.50** |
+| No price said: the current cost is used | Amul Dairy ko dudh 320 kharidna hai → baaki | "Amul Dairy se 320 Doodh, 8000 rupaye, baaki." (₹25 each) |
+
+### Kharid: paying suppliers
+
+With more than one unpaid purchase, the app always asks which one, with a button per purchase (item, quantity, date and time, amount still owed). Before these rows, two more purchases were added by hand with the Kharid form: 63 Chini from Food Corporation and 320 Doodh from Amul Dairy, both baaki.
+
+| Use case | Say | What the app does / asks |
+|---|---|---|
+| Money only, no name: a payment, not a purchase | 5000 rupaye de diye → Food Corporation | "Kis supplier ko diye?" → "Food Corporation ko 5000 diye. Baaki 3000." |
+| Full payment, two unpaid entries of the same item | Amul Dairy ke paise de diye → tap "Doodh 320 · … · ₹8000 baaki" → haan | "Amul Dairy ke 2 hisaab baaki hain. Kaunsa?" → "Amul Dairy ka Doodh wala ₹8000 baaki hai. Poora de diya?" → "Amul Dairy ko 8000 diye." |
+| Full payment with the amount said | Food Corporation ko 2992.50 paise pure de diye → tap "Chini 1kg 63 · … · ₹2992.50 baaki" | Asks which one → "Food Corporation ko 2992.50 diye. Baaki 3000." |
 
 ### Bikri (sales)
 
 | Use case | Say | What the app does / asks |
 |---|---|---|
-| Simple sale, cash | do doodh becha cash mein | "2 Doodh becha, 60 rupaye, cash. Stock mein 22 bache." Profit +₹10 |
-| Cash or UPI not said (cash is used) | do doodh becha | "2 Doodh becha, 60 rupaye, cash." |
-| Price per item said, same as the list price (no question) | char doodh bech diye 30 rupaye ek | "4 Doodh becha, 120 rupaye, cash. Stock mein 20 bache." |
-| Quantity said as a word | paanch biscuit bech diye | "5 Biscuit becha, 75 rupaye, cash." |
-| Quantity not said | doodh becha | "Kitne Doodh?" → 3 → "3 Doodh becha, 90 rupaye, cash." |
-| Price different from the list is confirmed; the list price does not change | ek doodh 35 mein becha | "Doodh ki list price ₹30 hai. Is baar ₹35 mein bechna hai?" with buttons [Haan, ₹35] [List wala ₹30] → Haan → sold at ₹35, list stays ₹30 |
-| Same, list price chosen | ek doodh 35 mein becha → List wala ₹30 | "1 Doodh becha, 30 rupaye, cash." |
-| Two items in one sentence | do doodh aur ek biscuit becha | Two sales saved: "2 Doodh becha, 60 rupaye… 1 Biscuit becha, 15 rupaye…" |
-| Two items, each at its own different price | ek doodh 40 mein aur do biscuit 20 mein ek | Asks about Doodh ₹40 → haan → asks about Biscuit ₹20 → haan → both saved |
-| Selling more than is in stock | 500 doodh becha | "Stock mein sirf 24 Doodh hai, 500 nahi. 24 bechna hai?" |
-| Item not in stock | do kaju becha | "Kaju stock mein nahi hai. Kaunsa saaman? (Naya saaman pehle Kharid mein jodiye.)" |
-| Sale by UPI | teen biscuit UPI se becha | "3 Biscuit becha, 45 rupaye, upi." |
+| A cost doubling said on the Bikri tab is caught | 10 packet chini, khareed daam sau, bechne ka daam 150 | "Chini 1kg ka kharid daam ₹47.5 se ₹100 ho jayega. Sahi hai?" Nothing is saved until haan |
+| A price different from the list is confirmed | Aata 10, bechne ka daam 300 | "Atta 5kg ki list price ₹400 hai. Is baar ₹300 mein bechna hai?" with buttons [Haan, ₹300] [List wala ₹400] |
+| Sale at the list price, cash (no question) | Aata 10, bechne ka daam 400, cash mein | "10 Atta 5kg becha, 4000 rupaye, cash. Stock mein 20 bache." |
+| Two items, by UPI | Do aata char chini UPI mein | "2 Atta 5kg becha, 800 rupaye, upi… 4 Chini 1kg becha, 200 rupaye, upi…" |
+| Two items in one sentence | Do aata, char chini | "2 Atta 5kg becha, 800 rupaye, cash… 4 Chini 1kg becha, 200 rupaye, cash…" |
+| Price per item below the list | Teen biscuit 8 rupaye mein beche ek | "Biscuit ki list price ₹15 hai. Is baar ₹8 mein bechna hai?" with buttons [Haan, ₹8] [List wala ₹15] |
+| Same, said another way | Teen biscuit, ek biscuit ko becha ₹8 mein | Same question and buttons |
+| Same, accepted; the list price does not change | Teen biscuit becha, ek biscuit ₹8 mein becha → Haan, ₹8 | "3 Biscuit becha, 24 rupaye, cash." List stays ₹15 |
+| Price per item above the list, accepted | Teen biscuit beche, ek biscuit ka daam ₹20 → Haan, ₹20 | "3 Biscuit becha, 60 rupaye, cash." |
+| Two items, each at its own price: one accepted, one at the list | Ek dudh 40 mein beche aur do biscuit, ek biscuit ka daam ₹30 → Haan, ₹40 → List wala ₹15 | Asks about Doodh ₹40, then Biscuit ₹30 → "1 Doodh becha, 40 rupaye… 2 Biscuit becha, 30 rupaye…" |
+| Item not in stock | Ek packet kaju ka ₹50 mein beche | "Kaju stock mein nahi hai. Kaunsa saaman? (Naya saaman pehle Kharid mein jodiye.)" |
 
 ### Udhaar (credit): giving
 
 | Use case | Say | What the app does / asks |
 |---|---|---|
-| Give on udhaar (no profit until paid) | Gupta ji ko teen doodh udhaar diye | "Gupta ji ko 3 Doodh udhaar, 90 rupaye. Kul baaki 330." Profit unchanged |
-| Price different from the list is confirmed | Gupta ji ko ek doodh 35 mein udhaar | "Doodh ki list price ₹30 hai. Is baar ₹35 mein dena hai?" → haan → ₹35 |
-| Two items in one sentence | Gupta ji ko char doodh aur teen biscuit do | "4 Doodh udhaar, 120 rupaye… 3 Biscuit udhaar, 45 rupaye. Kul baaki 405." |
-| Two items, each at its own different price | Gupta ji ko do doodh 35 mein aur do biscuit 20 mein udhaar diya | Asks about each price in turn, then saves both |
-| New customer is confirmed first | Mohan ko ek doodh udhaar | "Mohan ko 1 Doodh udhaar. Sahi hai?" → haan → Mohan is created |
-| New customer and two items in one sentence | Mohan ko char doodh aur teen biscuit do | "Mohan ko 4 Doodh udhaar aur Mohan ko 3 Biscuit udhaar. Sahi hai?" → haan → both saved, Mohan created |
-| More than is in stock | Gupta ji ko 40 atta diye | "Stock mein sirf 12 Atta hai, 40 nahi. 12 dena hai?" |
-| Item not in stock | Gupta ji ko do kaju udhaar | "Kaju stock mein nahi hai. Kaunsa saaman?…" |
+| New customer, at the list price | Ramesh ko ek aata udhaar diya 400 mein → han | "Ramesh ko 1 Atta 5kg udhaar. Sahi hai?" → "Ramesh ko 1 Atta 5kg udhaar, 400 rupaye. Kul baaki 400." |
+| Two items: only the one off the list price is asked | Ramesh ko ek dudh 40 mein aur ek chini 50 mein udhaar diye → Haan, ₹40 | "Doodh ki list price ₹30 hai. Is baar ₹40 mein dena hai?" (Chini at ₹50 is the list price, no question) → "…Kul baaki 490." |
 
 ### Udhaar: money received (thoda / pura)
 
-When a customer owes for more than one entry, the app asks which one the money is for, with a button per entry (item, quantity, date and time, amount still owed). Answer by tapping, or by saying the item, the date, the amount still owed or the quantity. Payments are never split or guessed silently.
-
-| Use case | Gupta ji owes | Say | What the app does / asks |
-|---|---|---|---|
-| Part payment, several entries | Atta (₹240) and Doodh 3 (₹90) | Gupta ji se 60 mile | "Gupta ji ke 2 hisaab baaki hain. Kaunsa?" → "doodh wala" → ₹60 to Doodh. Profit +₹10 |
-| Part payment, same item twice, same price | Doodh 2 (28 Nov, ₹60) and Doodh 2 (29 Nov, ₹60) | Gupta ji se 20 mile | Asks which → "29" → ₹20 to the 29 Nov entry |
-| Full payment, same item twice, different price | Doodh 2 (₹60) and Doodh 2 at ₹35 (₹70) | Gupta ji ke doodh ke paise mil gaye | Asks which → "28" → "Doodh wala ₹60 baaki hai. Poora mil gaya?" → haan → "Doodh pura mila." |
-| Part payment picked by the amount still owed | same | Gupta ji ne doodh wale ke 30 diye → "70 wala" | ₹30 to the entry with ₹70 owed |
-| Quantity in the sentence picks the entry (no question) | Doodh 2 and Doodh 4 | Gupta ji ne 4 doodh wale ke 50 diye | ₹50 to the Doodh-4 entry |
-| Full payment for one item, different items owed (no question) | Doodh 2 (₹60) and Biscuit 3 (₹45) | Gupta ji ke doodh ke paise mil gaye | "Doodh wala ₹60 baaki hai. Poora mil gaya?" → haan |
-| "Poora?" → nahi → part amount | same | Gupta ji ke doodh ke paise mil gaye → nahi → 40 | "Kitne rupaye?" → ₹40 to Doodh |
-| Full payment, only one entry owed | Sunita didi: Doodh 6 (₹180) | Sunita didi ne pure paise de diye | "Sunita didi ka Doodh wala ₹180 baaki hai. Poora mil gaya?" → haan → nothing owed |
-| On the customer's own page, no name said | Doodh and Biscuit | 20 mile | Asks which → "biscuit wala" → saved for Gupta ji |
-| Name not said | — | ₹40 udhaar mil gaya | "Kiska naam?" → Gupta ji → saved |
-| Only the item said, no name | — | Atta ke 240 mil gaye | "Kiska naam?" → Gupta ji → "Gupta ji se 240 mile. Atta pura mila." |
-| More money than owed is refused | — | Gupta ji se 5000 mile | "…sirf ₹X baaki hai." |
-| Customer who owes nothing | — | Sunita didi se 100 mile (after she has paid) | "Sunita didi ka koi baaki nahi hai." |
-
-### Kharid (purchases from suppliers)
+When a customer owes for more than one entry, the app asks which one the money is for, with a button per entry. Payments are never split or guessed silently.
 
 | Use case | Say | What the app does / asks |
 |---|---|---|
-| Purchase, price per item, paid | Amul Dairy se 20 doodh liye, 25 rupaye ek ka, paise de diye | "Amul Dairy se 20 Doodh, 500 rupaye, paid." Stock +20 |
-| Purchase, total price, not paid yet | Amul Dairy se 20 doodh liye, 500 mein, baaki | "…500 rupaye, baaki. Amul Dairy ko kul 500 dena hai." (₹25 each worked out) |
-| Paid or not, not said | Amul Dairy se 20 doodh liye 26 ek ka | "Paise de diye ya baaki?" |
-| CP and SP said as letters | Amul Dairy se 10 biscuit kharide CP 10 SP 15, baaki | "Amul Dairy se 10 Biscuit, 100 rupaye, baaki. Amul Dairy ko kul 100 dena hai." |
-| Part paid at the time of buying | Amul Dairy se 10 doodh liye 26 ek ka, 100 diye | "…260 rupaye. 100 diye, 160 baaki." |
-| Paying more than the bill is caught | Amul Dairy se 2 doodh liye 26 ek ka, 100 diye | "Bill sirf ₹52 hai. ₹52 diye?" |
-| New stock costing more than its selling price | Amul Dairy se 20 doodh liye, sau rupaye ek ka | "Doodh ka naya maal ₹100 ek ka aaya hai, jo bechne ke daam ₹30 se zyada hai. Sahi hai?" |
-| "Sau rupaye mein" is the total for all (₹5 each), a big drop, so it asks | Amul Dairy se 20 doodh liye, sau rupaye mein | "Doodh ka naya maal ₹5 ek ka aaya hai (abhi kharid daam ₹25 hai). Sahi hai?" |
-| New item bought from a supplier, with a selling price | Parle se 10 shampoo liye, 100 ek ka, bechenge 150, paise de diye | Confirms the new item, then saves it with cost ₹100 and selling price ₹150 |
-| New supplier is confirmed first | Naya Wholesale se 5 chini liye 42 ek ka, baaki | "Naya Wholesale se 5 Chini kharid, baaki. Sahi hai?" → haan |
-| On the Kharid tab without a supplier: "nahi" makes it plain stock | 10 doodh liye 26 ek ka → nahi | "Kis supplier se?" → nahi → "Doodh stock 24 se 34 hua." |
-| A new item on the Kharid tab without a supplier is refused | 10 sabun liye 25 ek ka → nahi | "Kis supplier se?" → nahi → "Sabun stock mein nahi hai. Naya saaman Kharid mein supplier ke saath jodiye." |
-
-### Kharid: paying suppliers (thoda / pura)
-
-Works exactly like udhaar money received: with more than one unpaid purchase, the app asks which one.
-
-| Use case | Amul Dairy is owed | Say | What the app does / asks |
-|---|---|---|---|
-| Part payment, several purchases | Doodh 10 (₹250), Doodh 4 (₹100), Biscuit 20 (₹200) | Amul Dairy ko 100 diye | "Amul Dairy ke 3 hisaab baaki hain. Kaunsa?" → "biscuit wala" → ₹100 to Biscuit |
-| Part payment for an item bought twice | Doodh 10 and Doodh 4 | Amul Dairy ko doodh ke 50 diye | Asks which of the two Doodh purchases → "29" → saved |
-| Full payment picked by quantity (no question) | Doodh 10 and Doodh 4 | Amul Dairy ko 10 doodh wale ke pure paise de diye | "Amul Dairy ka Doodh wala ₹250 baaki hai. Poora de diya?" → haan |
-| Supplier name not heard: it is a payment, not a purchase | — | 200 rupaye diye | "Kis supplier ko diye?" → Amul Dairy → asks which purchase |
-| Supplier name corrected mid-sentence | Doodh 10 (₹250) | Parle sorry Amul Dairy ko 100 chukaya | "Amul Dairy ko 100 diye. Baaki 150." |
-| Supplier who is owed nothing | — | Parle ko 100 diye | "Parle ka koi baaki nahi hai." |
+| Part payment, three entries | Ramesh se ₹30 mil gaye → tap "Doodh 1 · … · ₹40 baaki" | "Ramesh ke 3 hisaab baaki hain. Kaunsa?" → "Ramesh se 30 mile. Baaki 460." |
+| Full payment, no name said | Pure paise mil gaye → Ramesh → tap "Atta 5kg 1 · … · ₹400 baaki" → han han | "Kiska naam?" → "Kaunsa?" → "Ramesh ka Atta 5kg wala ₹400 baaki hai. Poora mil gaya?" → "Ramesh se 400 mile. Atta 5kg pura mila." ("han han" counts as one haan) |
+| Part payment that clears an entry | Ramesh se 10 mil gaye → tap "Doodh 1 · … · ₹10 baaki" | "Ramesh se 10 mile. Doodh pura mila. Baaki 50." |
 
 ### Wapas (returns)
 
 | Use case | Say | What the app does / asks |
 |---|---|---|
-| Return at the last sale price | 1 doodh wapas aaya | "1 Doodh wapas aaya, ₹30 wapas diye. Stock 25 hua." |
-| Refund different from the usual price is confirmed | 2 doodh wapas aaye, 70 rupaye diye | "Doodh pichhli baar ₹30 ek ka tha (2 ka ₹60). Is baar ₹70 wapas dena hai?" with buttons [Haan, ₹70] [₹60 wapas] |
-| The usual price chosen instead | 2 doodh wapas, 56 rupaye diye → ₹60 wapas | "2 Doodh wapas aaya, ₹60 wapas diye." |
-| Refund said as "mile" | 1 doodh wapas aaya, 25 mile | "Doodh pichhli baar ₹30 ek ka tha. Is baar ₹25 wapas dena hai?" → haan → "₹25 wapas diye." |
-| Two returns in one sentence, one with its own price | 1 doodh 35 mein wapas aaya aur 1 atta wapas aaya | Asks about the Doodh ₹35 → haan → "1 Doodh wapas aaya, ₹35 wapas diye… 1 Atta wapas aaya, ₹240 wapas diye." |
-| A customer who has not paid returns an item: their udhaar goes down, no cash | Sunita didi ne 2 doodh wapas kiye | "…Sunita didi ke udhaar se 60 rupaye kam. Ab Sunita didi pe 120 rupaye baaki." |
-| Returning more than was sold | 50 doodh wapas aaye | "Sirf N Doodh wapas ho sakte hain (N beche gaye the)." |
-| Item not in stock | 2 kaju wapas aaye | "Kaju stock mein nahi hai. Kaunsa saaman?…" |
+| A refund far from the usual price is confirmed | Do aata wapas aaya, pure ka 5000 → Haan, ₹5000 | "Atta 5kg pichhli baar ₹400 ek ka tha (2 ka ₹800). Is baar ₹5000 wapas dena hai?" with buttons → "2 Atta 5kg wapas aaya, ₹5000 wapas diye." |
+| Item not in stock | Ek kaju wapas aaya | "Kaju stock mein nahi hai. Kaunsa saaman?…" |
+| Two returns in one sentence, at the last sale prices | Ek biscuit wapas aaya 15, ek dudh wapas aaya 40 | Both saved: ₹15 and ₹40 wapas diye |
+| Refund at the last sale price, not the list price | Ek aata wapas aaya | "1 Atta 5kg wapas aaya, ₹400 wapas diye." |
+| Returning more than was sold | 50 biscuit wapas mile → nahi | "Sirf N Biscuit wapas ho sakte hain (N beche gaye the). N wapas lene hain?" → nahi → nothing saved |
+| An udhaar customer returns an unpaid item: udhaar goes down, no cash | (Udhaar tab) Ramesh ko do chini udhaar diye, ek chini ka 50 → (Wapas tab) Ramesh ne do chini wapas kiye | "2 Chini 1kg wapas aaya. Ramesh ke udhaar se 100 rupaye kam…" If part of it was already paid, the paid part comes back as cash |
 
 ### Kharcha (expenses)
 
 | Use case | Say | What the app does / asks |
 |---|---|---|
-| Expense with amount | bijli ka bill 500 diya | "Bijli ka 500 rupaye kharcha likh liya." Profit −₹500 |
-| Small expense | chai pe 40 kharch hue | "Chai ka 40 rupaye kharcha likh liya." |
-| Amount not said | kiraya diya | "Kitne rupaye?" → 5000 → saved |
+| Expense, amount not caught the first time | Electricity ka kharcha ₹500 → 500 | "Kitne rupaye?" → "Electricity ka 500 rupaye kharcha likh liya." |
+| Expense with amount | Transport ka kharcha ₹1000 | "Transport ka 1000 rupaye kharcha likh liya." |
+
+## Rules and checks
+
+Every rule works for any item, customer or supplier; nothing is hard-coded per item or phrase.
+
+**Stock**
+- A new item comes in only through Kharid, with a supplier. Stock voice and the + button on the Stock tab refuse it.
+- "A se B kar do" sets the stock to B; it does not add.
+- Stock, cost, selling price and alert can all change in one sentence. Saying only prices leaves the stock alone.
+- Stock going down is confirmed first ("260 se 250 karna hai?").
+- "10 aur aaye" adds to stock. If a new cost is said, the cost becomes the average of old and new stock.
+
+**Price checks** (asks "Sahi hai?" with Haan / Nahi / Daam badlo)
+- Cost higher than the selling price, or a selling price lower than the cost.
+- A new price more than double, or less than half, of the old one.
+- New stock bought for more than its selling price: "naya maal ₹X ek ka aaya hai…".
+
+**Bikri and Udhaar**
+- A price said while selling or giving udhaar is for that entry only. The list price never changes.
+- A spoken price different from the list is confirmed with buttons [Haan, ₹X] [List wala ₹Y]. With two items, only the one off the list is asked.
+- Selling or giving more than the stock: "Stock mein sirf N hai…".
+- An item not in stock is refused. A new customer is confirmed first.
+
+**Money received or paid**
+- With more than one open entry the app always asks which one, with a button per entry. Answer by tapping, or by saying the item, date, amount still owed or quantity.
+- No amount said: "₹X baaki hai. Poora mil gaya / de diya?" → nahi → "Kitne rupaye?".
+- No name said: "Kiska naam?" / "Kis supplier ko diye?". Money with no item is a payment, not a purchase.
+- More than is owed is refused. Paying more than the bill at purchase time: "Bill sirf ₹X hai". Someone who owes nothing: "koi baaki nahi hai".
+
+**Wapas**
+- The refund is at the last sale price, not the list price. A different refund is confirmed with buttons.
+- Returning more than was sold is blocked.
+- An udhaar customer's unpaid item is cut from their udhaar, with no cash. If part was already paid, that part comes back as cash.
+
+**Delete and totals**
+- A paid udhaar or purchase can't be deleted until its payment entry is deleted. An udhaar with a return can't be deleted until the return is deleted.
+- Deleting a purchase puts the cost price back (undoes the average).
+- "Lena hai" and "Dena hai" add up only the people who actually owe.
+
+**Voice**
+- The mic listens until about 3 seconds of silence, stops after 8 seconds with no speech, and after 20 seconds at most. If Chrome cuts the sentence in between, the pieces are joined.
+- Answers to the app's own questions (numbers, haan / nahi, names, buttons) are understood without the AI.
+- When the AI is unsure (below 70%), the app confirms before saving.
+
+## Known limits
+
+- Returning more of an item than the customer took on udhaar gives cash back instead of cutting the udhaar.
+- Chrome sometimes mishears or joins Hindi number words (for example "char chini" heard as "charchhini", or 260 as 207).
+- Two different actions in one sentence ("udhaar diye, 50 mile") save only one of them.
+- "Sab paise mil gaye" with several open entries asks which one; it does not clear all of them at once.
+- Stock items can't be deleted, and there is no voice delete yet.
 
 ## How it understands speech
 
@@ -164,7 +177,6 @@ Works exactly like udhaar money received: with more than one unpaid purchase, th
 2. A **free AI model** reads the sentence and fills in a form: what happened (sale, udhaar, purchase…), item, quantity, prices, customer or supplier.
 3. The **app's own rules** check that form before anything is saved. Short answers to its questions (numbers, haan / nahi, names, button taps) are handled by the app itself, without the AI.
 
-Nothing is hard-coded per item or phrase: every check works for any item, customer or supplier.
 
 ## How the numbers are worked out
 
