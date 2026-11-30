@@ -69,7 +69,7 @@ def _unknown(field: str, name: str) -> dict:
         "name": name,
         "question": (
             f"{name} stock mein nahi hai. Kaunsa saaman? "
-            "(Naya saaman pehle Stock ya Kharid mein jodiye.)"
+            "(Naya saaman pehle Kharid mein jodiye.)"
             if field == "item" else f"{name} list mein nahi hai."
         ),
     }

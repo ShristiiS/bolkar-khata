@@ -12,7 +12,17 @@ docker compose up --build
 
 Open http://localhost:3000 in **Chrome** and allow the microphone when asked.
 
-No API key, account or `.env` file is needed. Use the mic button, or type the same sentence in the box below it. The **हिं** button at the top switches the app (and the speech language) between Hinglish and Hindi.
+No API key, account or `.env` file is needed. The **हिं** button at the top switches the app (and the speech language) between Hinglish and Hindi.
+
+## Where to speak
+
+The mic is everywhere, so the shopkeeper can record from wherever they are comfortable:
+
+- **Bolo (home page):** the big mic in the middle. Say anything (a sale, udhaar, purchase, return, expense or stock change) and the app works out which ledger it belongs to.
+- **Every ledger tab** (Stock, Bikri, Wapas, Udhaar, Kharid, Kharcha) has its own green mic button. The entry is saved and shown right there on that tab.
+- **A customer's or supplier's own page:** no need to say the name. "60 mile" on Gupta ji's page means Gupta ji.
+
+You can also type the same sentence in the box instead of speaking.
 
 ## Sample data you start with
 
@@ -33,7 +43,7 @@ Every row below was checked on a fresh copy with this sample data. Each row star
 
 | Use case | Say | What the app does / asks |
 |---|---|---|
-| Add a new item with stock, cost and selling price, without a supplier | Sabun 10, khareed daam 25, bechne ka daam 30 | Confirms the new item: "Sabun stock mein 10, kharid daam 25, bechne ka daam 30. Sahi hai?" → haan → saved. No supplier question |
+| A new item can't be added straight to stock: it comes in only through Kharid, with a supplier | Sabun 10, khareed daam 25, bechne ka daam 30 | "Sabun stock mein nahi hai. Naya saaman Kharid mein supplier ke saath jodiye." Nothing is saved. (The + button on the Stock tab says the same.) |
 | Set stock to an exact number (a correction, not an addition) | Atta 12 se 20 kar do | "Atta 5kg stock 12 se 20 hua." |
 | Set stock and change both prices, with CP / SP said as letters | Atta 12 se 20 kar do, CP 210 rakho, SP 250 kar do | "Stock 12 se 20 hua. Kharid daam 200 se 210. Bechne ka daam 240 se 250." |
 | Set stock and stock alert in one sentence | Doodh 24 se 30 kar do aur stock alert 15 kar do | "Doodh stock 24 se 30 hua. Stock alert 10 se 15." |
@@ -61,7 +71,7 @@ Every row below was checked on a fresh copy with this sample data. Each row star
 | Two items in one sentence | do doodh aur ek biscuit becha | Two sales saved: "2 Doodh becha, 60 rupaye… 1 Biscuit becha, 15 rupaye…" |
 | Two items, each at its own different price | ek doodh 40 mein aur do biscuit 20 mein ek | Asks about Doodh ₹40 → haan → asks about Biscuit ₹20 → haan → both saved |
 | Selling more than is in stock | 500 doodh becha | "Stock mein sirf 24 Doodh hai, 500 nahi. 24 bechna hai?" |
-| Item not in stock | do kaju becha | "Kaju stock mein nahi hai. Kaunsa saaman? (Naya saaman pehle Stock ya Kharid mein jodiye.)" |
+| Item not in stock | do kaju becha | "Kaju stock mein nahi hai. Kaunsa saaman? (Naya saaman pehle Kharid mein jodiye.)" |
 | Sale by UPI | teen biscuit UPI se becha | "3 Biscuit becha, 45 rupaye, upi." |
 
 ### Udhaar (credit): giving
@@ -112,6 +122,7 @@ When a customer owes for more than one entry, the app asks which one the money i
 | New item bought from a supplier, with a selling price | Parle se 10 shampoo liye, 100 ek ka, bechenge 150, paise de diye | Confirms the new item, then saves it with cost ₹100 and selling price ₹150 |
 | New supplier is confirmed first | Naya Wholesale se 5 chini liye 42 ek ka, baaki | "Naya Wholesale se 5 Chini kharid, baaki. Sahi hai?" → haan |
 | On the Kharid tab without a supplier: "nahi" makes it plain stock | 10 doodh liye 26 ek ka → nahi | "Kis supplier se?" → nahi → "Doodh stock 24 se 34 hua." |
+| A new item on the Kharid tab without a supplier is refused | 10 sabun liye 25 ek ka → nahi | "Kis supplier se?" → nahi → "Sabun stock mein nahi hai. Naya saaman Kharid mein supplier ke saath jodiye." |
 
 ### Kharid: paying suppliers (thoda / pura)
 

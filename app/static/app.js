@@ -172,6 +172,7 @@
       kyaKharida: "Kya kharida",
       saamanChuniye: "Saaman chuniye",
       nayaSaaman: "+ Naya saaman",
+      stockNayaKharid: "Naya saaman Kharid mein supplier ke saath jodiye.",
       newItemPh: "Naye saaman ka naam",
       aakhriEk: "aakhri X ek ka",
       daamOne: "1 ka daam (₹)",
@@ -416,6 +417,7 @@
       kyaKharida: "क्या खरीदा",
       saamanChuniye: "सामान चुनिए",
       nayaSaaman: "+ नया सामान",
+      stockNayaKharid: "नया सामान ख़रीद में सप्लायर के साथ जोड़िए।",
       newItemPh: "नए सामान का नाम",
       aakhriEk: "आखिरी X एक का",
       daamOne: "1 का दाम (₹)",
@@ -4530,6 +4532,11 @@
     renderAll();
   });
   document.getElementById("add-row").addEventListener("click", function () {
+    if (currentTab === "stock") {
+      // A new item comes in only through Kharid (with a supplier).
+      showToast(null, "stockNayaKharid");
+      return;
+    }
     if (LEDGERS[currentTab]) openForm(currentTab, null);
   });
   document.getElementById("sheet-close").addEventListener("click", closeForm);

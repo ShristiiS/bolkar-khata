@@ -881,10 +881,15 @@ def _decide(conn, parsed, engine, entry_id) -> dict:
         return {"status": "cancelled", "reply": CANCELLED, "engine": engine}
     if not entries and not parsed["missing"]:
         return {"status": "not_understood", "reply": NOT_UNDERSTOOD, "engine": engine}
+    items = _names(conn, "items")
+    for entry in entries:
+        fields = entry.get("fields") or {}
+        if entry.get("intent") == "STOCK_ADD" and fields.get("item") and _exact(fields["item"], items) is None:
+            # Refuse before asking "Kitne?": a new item can't go straight into stock.
+            return _new_item_not_in_stock(fields)
     gap = _first_gap(parsed["missing"], entries)
     if gap is not None:
         return _ask_result(entries, gap["field"], gap["question"], engine)
-    items = _names(conn, "items")
     customers = _names(conn, "customers")
     suppliers = _names(conn, "suppliers")
     for entry in entries:
@@ -941,10 +946,10 @@ def _needs_confirm(entry, items, customers, suppliers) -> bool:
     fields = entry["fields"]
     if (
         fields.get("item") and _exact(fields.get("item"), items) is None
-        and entry.get("intent") not in ("SALE", "UDHAAR_GAVE", "RETURN")
+        and entry.get("intent") not in ("SALE", "UDHAAR_GAVE", "RETURN", "STOCK_ADD")
     ):
-        # (Selling / giving / returning an item not in stock is refused with a clear
-        # message later, so there is nothing to confirm.)
+        # (Selling / giving / returning an item not in stock, or adding a new item
+        # straight to stock, is refused with a clear message later, so nothing to confirm.)
         return True
     if fields.get("against_item") and _exact(fields.get("against_item"), items) is None:
         return True
@@ -1934,37 +1939,15 @@ def _run_stock(conn, fields, entry_id) -> dict:
     if existing:
         fields["item"] = existing
         return _add_to_existing(conn, fields, entry_id)
-    if fields.get("qty") is None and fields.get("stock_to") is not None:
-        fields["qty"] = fields["stock_to"]
-    if fields.get("qty") is None:
-        return _plain_ask("STOCK_ADD", fields, "qty", f"Kitna {_short(fields['item'])}?")
-    body = {"name": fields["item"], "qty": fields["qty"]}
-    if fields.get("cp") is not None:
-        body["cp"] = fields["cp"]
-    if fields.get("sp") is not None:
-        body["sp"] = fields["sp"]
-    if fields.get("low_alert") is not None:
-        body["low_alert"] = fields["low_alert"]
-    if fields.get("supplier"):
-        body["supplier"] = fields["supplier"]
-    _put_price_ok(body, fields)
-    result = create_item(conn, body)
-    if result.get("status") == "exists":
-        fields["item"] = result.get("item") or fields["item"]
-        return _add_to_existing(conn, fields, entry_id)
-    if result.get("status") != "saved":
-        return _from_ledger(conn, "STOCK_ADD", fields, entry_id, result)
-    return {
-        "status": "saved",
-        "rows": [{
-            "intent": "STOCK_ADD",
-            "table": "items",
-            "id": result["id"],
-            "changes": [],
-        }],
-        "reply": _stock_reply(conn, result["id"], fields),
-        "fields": fields,
-    }
+    return _new_item_not_in_stock(fields)
+
+
+def _new_item_not_in_stock(fields) -> dict:
+    """A new item comes in only through Kharid (with a supplier), never straight into stock."""
+    return _plain_ask(
+        "STOCK_ADD", fields, "item",
+        f"{fields['item']} stock mein nahi hai. Naya saaman Kharid mein supplier ke saath jodiye.",
+    )
 
 
 def _add_to_existing(conn, fields, entry_id) -> dict:
