@@ -4,15 +4,37 @@ A voice-first bookkeeping app for kirana shopkeepers. The shopkeeper speaks one 
 
 ## Run it (one command, no keys)
 
-You need Docker Desktop, Google Chrome and an internet connection.
+No API key, account or `.env` file is needed.
 
+**What you need:** Docker Desktop, Google Chrome and an internet connection. Git is optional.
+
+**Step 1. Install and start Docker Desktop**
+Download it from https://www.docker.com/products/docker-desktop/, install it, and open it. Wait until it shows **Engine running**.
+
+**Step 2. Get the code**, in either of these ways:
+
+- With Git:
+  ```
+  git clone https://github.com/ShristiiS/bolkar-khata.git
+  cd bolkar-khata
+  ```
+- Without Git: on the GitHub page click **Code → Download ZIP**, unzip it, and open a terminal (PowerShell on Windows, Terminal on Mac) inside the unzipped `bolkar-khata` folder.
+
+**Step 3. Start the app**
 ```
 docker compose up --build
 ```
+The first time, this takes 2 to 3 minutes. It is ready when you see `Uvicorn running on http://0.0.0.0:3000`. Keep this window open.
 
-Open http://localhost:3000 in **Chrome** and allow the microphone when asked.
+**Step 4. Open it in Chrome**
+Go to **http://localhost:3000** in **Google Chrome**. When Chrome asks, click **Allow** for the microphone. The app starts with sample data, so you can try the sentences below right away.
 
-No API key, account or `.env` file is needed. The **हिं** button at the top switches the app (and the speech language) between Hinglish and Hindi.
+**Step 5. Speak**
+Tap the big mic on the home page (or the green mic on any tab) and say a sentence. The **हिं** button at the top switches the app, and the speech language, between Hinglish and Hindi.
+
+**To stop:** press `Ctrl + C` in the terminal, or run `docker compose down`. Your entries are kept; `docker compose up` starts it again.
+
+**To start again with fresh sample data:** run `docker compose down`, delete the `data` folder inside `bolkar-khata`, and run `docker compose up --build`.
 
 ## Where to speak
 
@@ -227,3 +249,5 @@ Dockerfile
 - **Mic does nothing:** use Chrome, open the page as `http://localhost:3000`, and allow the microphone (lock icon in the address bar).
 - **"AI se jud nahi paya" or a countdown:** the free AI limit was reached. Wait for the countdown, or type the sentence; numbers and haan / nahi answers still work.
 - **Old screen after an update:** press Ctrl + Shift + R.
+- **"port is already allocated" when starting:** something else is using port 3000. Stop it, or stop the other copy with `docker compose down`, then start again.
+- **"Cannot connect to the Docker daemon":** Docker Desktop is not running. Open it and wait for Engine running.
